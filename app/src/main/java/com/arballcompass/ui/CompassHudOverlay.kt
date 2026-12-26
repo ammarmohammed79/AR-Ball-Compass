@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -121,6 +122,7 @@ fun CompassHudOverlay(
     onClearBearingLock: () -> Unit,
     onToggleBacktrack: () -> Unit,
     onToggleQibla: () -> Unit,
+    onCyclePathThickness: () -> Unit,
     onToggleClinometer: () -> Unit,
     onOpenSaveWaypoint: () -> Unit,
     onCaptureArPhoto: () -> Unit,
@@ -383,6 +385,19 @@ fun CompassHudOverlay(
                         activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
                         nightRed = nightRed,
                         onClick = onToggleQibla
+                    )
+                    QuickRoundToolButton(
+                        icon = Icons.Rounded.LineWeight,
+                        contentDescription = "Line Width",
+                        label = AppStrings.pick(
+                            appLang,
+                            settings.pathThickness.shortLabel,
+                            settings.pathThickness.arabicName
+                        ),
+                        active = settings.pathThickness != com.arballcompass.model.PathThickness.MEDIUM,
+                        activeColor = if (nightRed) NightRedInk else Color(0xFFE11D48),
+                        nightRed = nightRed,
+                        onClick = onCyclePathThickness
                     )
                     QuickRoundToolButton(
                         icon = Icons.Rounded.AddLocationAlt,

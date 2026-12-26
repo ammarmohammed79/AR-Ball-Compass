@@ -745,6 +745,15 @@ fun ArBallCompassScreen(
                     updateSettings(settings.copy(qiblaModeEnabled = enabled))
                     statusMessage = if (enabled) "Qibla AR Mode enabled" else "Qibla AR Mode off"
                 },
+                onCyclePathThickness = {
+                    val next = settings.pathThickness.next()
+                    updateSettings(settings.copy(pathThickness = next))
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "Line width: ${next.displayName}",
+                        "سُمك الخط: ${next.arabicName}"
+                    )
+                },
                 onToggleClinometer = {
                     updateSettings(settings.copy(showClinometer = !settings.showClinometer))
                 },

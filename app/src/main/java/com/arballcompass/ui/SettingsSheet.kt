@@ -203,7 +203,7 @@ fun SettingsSheet(
             ) {
                 Column {
                     Text(
-                        text = AppStrings.pick(appLang, "Compass Settings", "إعدادات البوصلة"),
+                        text = AppStrings.pick(appLang, "Compass Settings • v1.2.2", "إعدادات البوصلة • v1.2.2"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
@@ -399,6 +399,25 @@ fun SettingsSheet(
                 color = inkSub,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(
+                    appLang,
+                    "Line Width (City, Sun & Moon)",
+                    "سُمك الخط (المدينة، الشمس، القمر)"
+                ),
+                options = PathThickness.entries.map {
+                    if (appLang == AppLanguage.ARABIC) it.arabicName else it.displayName
+                },
+                selectedIndex = PathThickness.entries.indexOf(settings.pathThickness),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(pathThickness = PathThickness.entries[idx]))
+                }
             )
 
             Row(

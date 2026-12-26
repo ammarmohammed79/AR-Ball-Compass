@@ -28,11 +28,14 @@ enum class AppLanguage(val displayName: String, val nativeLabel: String) {
 enum class PathThickness(
     val displayName: String,
     val arabicName: String,
+    val shortLabel: String,
     val widthScale: Float
 ) {
-    THIN("Thin", "رفيع", 0.55f),
-    MEDIUM("Medium", "متوسط", 1.0f),
-    BOLD("Bold", "عريض", 1.85f)
+    THIN("Thin", "رفيع", "Thin", 0.42f),
+    MEDIUM("Medium", "متوسط", "Med", 1.0f),
+    BOLD("Bold", "عريض", "Bold", 2.25f);
+
+    fun next(): PathThickness = entries[(ordinal + 1) % entries.size]
 }
 
 enum class SphereTheme(
