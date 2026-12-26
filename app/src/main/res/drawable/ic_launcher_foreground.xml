@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- M15 luminous soft white tonal circle -->
+    <path
+        android:fillColor="#38FFFFFF"
+        android:pathData="M54,54m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0" />
+
+    <!-- M15 tilted minimalist Material diamond compass needle (45 deg, 0.90 scale for safe zone) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="45"
+        android:scaleX="0.90"
+        android:scaleY="0.90">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,25 C55.6,25 56.6,26.2 57.3,27.9 L64.5,51.2 C65.1,53 65.1,55 64.5,56.8 L57.3,80.1 C56.6,81.8 55.6,83 54,83 C52.4,83 51.4,81.8 50.7,80.1 L43.5,56.8 C42.9,55 42.9,53 43.5,51.2 L50.7,27.9 C51.4,26.2 52.4,25 54,25 Z" />
+        <path
+            android:fillColor="#6BB6F5"
+            android:pathData="M54,54m-5.2,0a5.2,5.2 0,1 1,10.4 0a5.2,5.2 0,1 1,-10.4 0" />
+    </group>
+</vector>

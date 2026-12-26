@@ -1,0 +1,65 @@
+package com.arballcompass.model
+
+enum class NorthMode(val displayName: String, val shortLabel: String) {
+    TRUE_NORTH("True North", "TRUE NORTH"),
+    MAGNETIC_NORTH("Magnetic North", "MAGNETIC NORTH")
+}
+
+enum class CoordinateFormat(val displayName: String) {
+    DECIMAL("Decimal (DD)"),
+    DMS("Degrees (DMS)")
+}
+
+enum class AltitudeUnit(val displayName: String, val symbol: String) {
+    METERS("Meters", "m"),
+    FEET("Feet", "ft")
+}
+
+enum class SphereTheme(
+    val displayName: String,
+    val primaryRgba: FloatArray,
+    val horizonRgba: FloatArray,
+    val northRgba: FloatArray,
+    val accentHex: Long
+) {
+    CYBER_CYAN(
+        displayName = "Cyber Cyan",
+        primaryRgba = floatArrayOf(0.22f, 0.74f, 0.97f, 0.52f),
+        horizonRgba = floatArrayOf(0.49f, 0.85f, 1.0f, 0.92f),
+        northRgba = floatArrayOf(1.0f, 0.28f, 0.34f, 0.98f),
+        accentHex = 0xFF38BDF8
+    ),
+    AVIATION_AMBER(
+        displayName = "Aviation Amber",
+        primaryRgba = floatArrayOf(0.98f, 0.72f, 0.16f, 0.52f),
+        horizonRgba = floatArrayOf(1.0f, 0.84f, 0.38f, 0.92f),
+        northRgba = floatArrayOf(1.0f, 0.30f, 0.25f, 0.98f),
+        accentHex = 0xFFF59E0B
+    ),
+    TACTICAL_EMERALD(
+        displayName = "Tactical Emerald",
+        primaryRgba = floatArrayOf(0.20f, 0.85f, 0.56f, 0.52f),
+        horizonRgba = floatArrayOf(0.42f, 0.96f, 0.70f, 0.92f),
+        northRgba = floatArrayOf(1.0f, 0.32f, 0.36f, 0.98f),
+        accentHex = 0xFF34D399
+    )
+}
+
+data class CompassSettings(
+    val northMode: NorthMode = NorthMode.TRUE_NORTH,
+    val arCameraEnabled: Boolean = true,
+    val gridOpacity: Float = 0.88f,
+    val showElevationRings: Boolean = true,
+    val showDegreeLabels: Boolean = true,
+    val showSecondaryNorthMarker: Boolean = true,
+    val fovDegrees: Float = 62f,
+    val autoMatchCameraFov: Boolean = true,
+    val smoothingFactor: Float = 0.22f,
+    val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
+    val altitudeUnit: AltitudeUnit = AltitudeUnit.METERS,
+    val distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
+    val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
+    val showHorizonCities: Boolean = true,
+    val horizonRangeKm: Float = 600f,
+    val trackedCities: List<CityLocation> = emptyList()
+)
