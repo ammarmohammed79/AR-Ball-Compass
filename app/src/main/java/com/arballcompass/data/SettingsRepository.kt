@@ -15,6 +15,7 @@ import com.arballcompass.model.NorthMode
 import com.arballcompass.model.PathThickness
 import com.arballcompass.model.PlaceCategory
 import com.arballcompass.model.QuickTool
+import com.arballcompass.model.ReticleStyle
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import org.json.JSONArray
@@ -26,6 +27,7 @@ class SettingsRepository(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): CompassSettings {
+        val quickToolsVersion = prefs.getInt(KEY_QUICK_TOOLS_VERSION, 0)
         return CompassSettings(
             northMode = runCatching {
                 NorthMode.valueOf(prefs.getString(KEY_NORTH_MODE, NorthMode.TRUE_NORTH.name)!!)
@@ -33,6 +35,12 @@ class SettingsRepository(context: Context) {
             uiVisualMode = runCatching {
                 UiVisualMode.valueOf(prefs.getString(KEY_VISUAL_MODE, UiVisualMode.LIGHT_WHITE.name)!!)
             }.getOrDefault(UiVisualMode.LIGHT_WHITE),
+            highContrastMode = prefs.getBoolean(KEY_HIGH_CONTRAST, false),
+            showAviationTape = prefs.getBoolean(KEY_AVIATION_TAPE, false),
+            reticleStyle = runCatching {
+                ReticleStyle.valueOf(prefs.getString(KEY_RETICLE_STYLE, ReticleStyle.STANDARD.name)!!)
+            }.getOrDefault(ReticleStyle.STANDARD),
+            proPhotoGeoStamp = prefs.getBoolean(KEY_PRO_PHOTO_STAMP, true),
             appLanguage = runCatching {
                 AppLanguage.valueOf(prefs.getString(KEY_APP_LANG, AppLanguage.ENGLISH.name)!!)
             }.getOrDefault(AppLanguage.ENGLISH),
@@ -52,8 +60,8 @@ class SettingsRepository(context: Context) {
             fovDegrees = prefs.getFloat(KEY_FOV_DEGREES, 62f).coerceIn(40f, 90f),
             autoMatchCameraFov = prefs.getBoolean(KEY_AUTO_FOV, true),
             smoothingFactor = prefs.getFloat(KEY_SMOOTHING, 0.22f).coerceIn(0.05f, 1.0f),
-            manualHeadingOffsetDeg = prefs.getFloat(KEY_MANUAL_HEADING_OFFSET, 0f).coerceIn(-15f, 15f),
-            manualPitchOffsetDeg = prefs.getFloat(KEY_MANUAL_PITCH_OFFSET, 0f).coerceIn(-15f, 15f),
+            manualHeadingOffsetDeg = prefs.getFloat(KEY_MANUAL_HEADING_OFFSET, 0f).coerceIn(-60f, 60f),
+            manualPitchOffsetDeg = prefs.getFloat(KEY_MANUAL_PITCH_OFFSET, 0f).coerceIn(-25f, 25f),
             coordinateFormat = runCatching {
                 CoordinateFormat.valueOf(
                     prefs.getString(KEY_COORD_FORMAT, CoordinateFormat.DECIMAL.name)!!
@@ -94,7 +102,7 @@ class SettingsRepository(context: Context) {
             hapticLockEnabled = prefs.getBoolean(KEY_HAPTIC_LOCK, true),
             autoCalibrationPrompt = prefs.getBoolean(KEY_AUTO_CALIB_PROMPT, true),
             showClinometer = prefs.getBoolean(KEY_CLINOMETER, false),
-            enabledQuickTools = deserializeQuickTools(prefs.getString(KEY_QUICK_TOOLS, null)),
+            enabledQuickTools = deserializeQuickTools(prefs.getString(KEY_QUICK_TOOLS, null), quickToolsVersion),
             customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]"))
         )
     }
@@ -103,6 +111,10 @@ class SettingsRepository(context: Context) {
         prefs.edit()
             .putString(KEY_NORTH_MODE, settings.northMode.name)
             .putString(KEY_VISUAL_MODE, settings.uiVisualMode.name)
+            .putBoolean(KEY_HIGH_CONTRAST, settings.highContrastMode)
+            .putBoolean(KEY_AVIATION_TAPE, settings.showAviationTape)
+            .putString(KEY_RETICLE_STYLE, settings.reticleStyle.name)
+            .putBoolean(KEY_PRO_PHOTO_STAMP, settings.proPhotoGeoStamp)
             .putString(KEY_APP_LANG, settings.appLanguage.name)
             .putString(KEY_CITY_LANG, settings.cityNameLanguage.name)
             .putBoolean(KEY_AR_CAMERA, settings.arCameraEnabled)
@@ -139,16 +151,27 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_AUTO_CALIB_PROMPT, settings.autoCalibrationPrompt)
             .putBoolean(KEY_CLINOMETER, settings.showClinometer)
             .putString(KEY_QUICK_TOOLS, settings.enabledQuickTools.joinToString(",") { it.name })
+            .putInt(KEY_QUICK_TOOLS_VERSION, CURRENT_QUICK_TOOLS_VERSION)
             .putString(KEY_CUSTOM_WAYPOINTS, serializeWaypoints(settings.customWaypoints))
             .apply()
     }
 
-    private fun deserializeQuickTools(raw: String?): Set<QuickTool> {
+    private fun deserializeQuickTools(raw: String?, storedVersion: Int): Set<QuickTool> {
         if (raw == null) return QuickTool.entries.toSet()
-        if (raw.isBlank()) return emptySet()
-        return raw.split(",")
-            .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
-            .toSet()
+        val parsed = if (raw.isBlank()) {
+            mutableSetOf()
+        } else {
+            raw.split(",")
+                .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
+                .toMutableSet()
+        }
+        // Automatically surface newly introduced v1.4.0 dock tools on upgrade
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.HIGH_CONTRAST)
+            parsed.add(QuickTool.COURSE_LOCK)
+            parsed.add(QuickTool.QR_SHARE)
+        }
+        return parsed
     }
 
     private fun serializeCities(cities: List<CityLocation>): String {
@@ -237,8 +260,13 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
+        const val CURRENT_QUICK_TOOLS_VERSION = 2
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
+        const val KEY_HIGH_CONTRAST = "high_contrast_mode"
+        const val KEY_AVIATION_TAPE = "show_aviation_tape"
+        const val KEY_RETICLE_STYLE = "reticle_style"
+        const val KEY_PRO_PHOTO_STAMP = "pro_photo_geo_stamp"
         const val KEY_APP_LANG = "app_language"
         const val KEY_CITY_LANG = "city_name_language"
         const val KEY_AR_CAMERA = "ar_camera_enabled"
@@ -275,6 +303,7 @@ class SettingsRepository(context: Context) {
         const val KEY_AUTO_CALIB_PROMPT = "auto_calib_prompt"
         const val KEY_CLINOMETER = "clinometer"
         const val KEY_QUICK_TOOLS = "enabled_quick_tools"
+        const val KEY_QUICK_TOOLS_VERSION = "enabled_quick_tools_version"
         const val KEY_CUSTOM_WAYPOINTS = "custom_waypoints"
     }
 }

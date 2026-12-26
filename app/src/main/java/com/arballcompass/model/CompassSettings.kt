@@ -38,7 +38,17 @@ enum class PathThickness(
     fun next(): PathThickness = entries[(ordinal + 1) % entries.size]
 }
 
+enum class ReticleStyle(val displayName: String, val arabicName: String) {
+    STANDARD("Classic", "كلاسيكي"),
+    CROSSHAIR("Crosshair", "صليب دقيق"),
+    TARGET_RING("Target Ring", "دائرة هدف"),
+    MINIMAL_DOT("Minimal Dot", "نقطة بسيطة")
+}
+
 enum class QuickTool(val displayName: String, val arabicName: String) {
+    HIGH_CONTRAST("Contrast", "تباين"),
+    COURSE_LOCK("Course Lock", "قفل المسار"),
+    QR_SHARE("QR Share", "مشاركة QR"),
     QIBLA("Qibla", "القبلة"),
     SUN_MOON_WIDTH("Sun/Moon Width", "سُمك الشمس/القمر"),
     PIN_WAYPOINT("Pin Waypoint", "حفظ موقع"),
@@ -83,6 +93,10 @@ enum class SphereTheme(
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
     val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
+    val highContrastMode: Boolean = false,
+    val showAviationTape: Boolean = false,
+    val reticleStyle: ReticleStyle = ReticleStyle.STANDARD,
+    val proPhotoGeoStamp: Boolean = true,
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
     val cityNameLanguage: CityNameLanguage = CityNameLanguage.ENGLISH,
     val arCameraEnabled: Boolean = true,

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -32,7 +33,9 @@ import androidx.compose.material.icons.rounded.GpsNotFixed
 import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Straighten
@@ -63,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arballcompass.geo.CelestialMath
 import com.arballcompass.geo.GeoMath
+import com.arballcompass.geo.OpticalAlignmentMath
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.EmfStatus
@@ -70,6 +74,7 @@ import com.arballcompass.model.LockedTargetInfo
 import com.arballcompass.model.MarkerKind
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.ResolvedCityMarker
+import com.arballcompass.model.ReticleStyle
 import com.arballcompass.model.SensorAccuracy
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
@@ -108,12 +113,27 @@ fun CompassHudOverlay(
     exposureIndex: Int,
     lockedBearingA: Float?,
     lockedBearingB: Float?,
+    courseLockDisplayAzimuthDeg: Float?,
+    courseLockTrueAzimuthDeg: Float?,
+    courseDriftState: OpticalAlignmentMath.CourseDriftState?,
+    opticalAlignTarget: OpticalAlignmentMath.CelestialTarget?,
+    rawTrueAzimuthDeg: Float,
+    rawPitchDeg: Float,
     isBacktrackRecording: Boolean,
     backtrackDistanceKm: Double,
     cleanHudMode: Boolean,
     tappedMarker: ResolvedCityMarker?,
     statusMessage: String?,
     onToggleNorthMode: () -> Unit,
+    onToggleHighContrast: () -> Unit,
+    onToggleCourseLock: () -> Unit,
+    onClearCourseLock: () -> Unit,
+    onOpenQrShareCurrent: () -> Unit,
+    onShareMarkerQr: (ResolvedCityMarker) -> Unit,
+    onSelectOpticalAlignTarget: (OpticalAlignmentMath.CelestialTarget) -> Unit,
+    onApplyOpticalAlignment: (headingOffsetDeg: Float, pitchOffsetDeg: Float) -> Unit,
+    onResetManualOffsets: () -> Unit,
+    onCloseOpticalAlignment: () -> Unit,
     onToggleArCamera: () -> Unit,
     onCycleZoom: () -> Unit,
     onToggleTorch: () -> Unit,
@@ -139,23 +159,32 @@ fun CompassHudOverlay(
 ) {
     val isLiveCamera = settings.arCameraEnabled && hasCameraPermission
     val nightRed = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
+    val highContrast = settings.highContrastMode
     val appLang = settings.appLanguage
     val accent = MaterialTheme.colorScheme.primary
 
     val primaryHudTextColor = when {
         nightRed -> NightRedInk
         isLiveCamera -> Color.White
+        highContrast -> Color.Black
         else -> InkPrimary
     }
     val secondaryHudTextColor = when {
-        nightRed -> Color(0xFFE05252)
+        nightRed -> Color(0xFFFF6B6B)
+        isLiveCamera && highContrast -> Color.White
         isLiveCamera -> Color(0xFFF1F5F9)
+        highContrast -> Color(0xFF0F172A)
         else -> Color(0xFF475569)
     }
-    val hudTextShadow = if (isLiveCamera || nightRed) {
-        Shadow(color = Color(0xB8000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
-    } else {
-        Shadow(color = Color(0x33FFFFFF), offset = Offset(0f, 1f), blurRadius = 2f)
+    val hudTextShadow = when {
+        highContrast && (isLiveCamera || nightRed) ->
+            Shadow(color = Color.Black, offset = Offset(0f, 1.5f), blurRadius = 9f)
+        highContrast ->
+            Shadow(color = Color.White, offset = Offset(0f, 1f), blurRadius = 4f)
+        isLiveCamera || nightRed ->
+            Shadow(color = Color(0xB8000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
+        else ->
+            Shadow(color = Color(0x33FFFFFF), offset = Offset(0f, 1f), blurRadius = 2f)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -175,6 +204,7 @@ fun CompassHudOverlay(
                     nightRed = nightRed,
                     onToggleTrackRedLine = { onToggleTrackMarker(tappedMarker) },
                     onOpenInMaps = { onOpenMarkerInMaps(tappedMarker) },
+                    onShareQr = { onShareMarkerQr(tappedMarker) },
                     onDismiss = onDismissTappedMarker,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -203,12 +233,14 @@ fun CompassHudOverlay(
             return@Box
         }
 
-        // 1. Center AR Crosshair Reticle with Haptic Lock-On indicator
+        // 1. Center AR Reticle (supports 4 customizable styles + High Contrast backing + Haptic Lock-On)
         CenterArReticle(
             azimuthDeg = uiState.displayAzimuthDeg,
             pitchDeg = uiState.pitchDeg,
             rollDeg = uiState.rollDeg,
             angleUnit = settings.angleUnit,
+            reticleStyle = settings.reticleStyle,
+            highContrast = highContrast,
             lockedTarget = uiState.lockedTarget,
             accentColor = when {
                 nightRed -> NightRedInk
@@ -234,15 +266,28 @@ fun CompassHudOverlay(
             )
         }
 
-        // 3. Top Header: ALL telemetry stacked cleanly on the Top-Left (uniform 12.sp, backgroundless)
-        //    + compact contextual status badges (Golden Hour / Zoom / Bearing Lock / Backtrack) on Top-Right
+        // 3. Top Header: Optional Aviation HUD Tape + Top-Left Unified Telemetry + Top-Right Badges
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (settings.showAviationTape) {
+                AviationHeadingTape(
+                    displayAzimuthDeg = uiState.displayAzimuthDeg,
+                    trueAzimuthDeg = uiState.trueAzimuthDeg,
+                    angleUnit = settings.angleUnit,
+                    markers = visibleMarkers,
+                    courseLockDisplayAzimuthDeg = courseLockDisplayAzimuthDeg,
+                    isLiveCamera = isLiveCamera,
+                    nightRed = nightRed,
+                    highContrast = highContrast
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -253,6 +298,7 @@ fun CompassHudOverlay(
                     settings = settings,
                     isLiveCamera = isLiveCamera,
                     nightRed = nightRed,
+                    highContrast = highContrast,
                     hasLocationPermission = hasLocationPermission,
                     primaryColor = primaryHudTextColor,
                     secondaryColor = secondaryHudTextColor,
@@ -279,6 +325,7 @@ fun CompassHudOverlay(
                                 else -> InkPrimary
                             },
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onCycleZoom
                         )
                     }
@@ -289,7 +336,19 @@ fun CompassHudOverlay(
                             text = celestialSnapshot.goldenHourSummary,
                             tint = if (celestialSnapshot.isGoldenHour) Color(0xFFF59E0B) else accent,
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = null
+                        )
+                    }
+
+                    if (courseDriftState != null) {
+                        CourseLockBanner(
+                            driftState = courseDriftState,
+                            angleUnit = settings.angleUnit,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            appLang = appLang,
+                            onClear = onClearCourseLock
                         )
                     }
 
@@ -299,6 +358,7 @@ fun CompassHudOverlay(
                             text = "REC ${GeoMath.formatDistance(backtrackDistanceKm, settings.distanceUnit)}",
                             tint = Color(0xFFD97706),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleBacktrack
                         )
                     }
@@ -320,14 +380,12 @@ fun CompassHudOverlay(
 
             // Status / interference alerts
             if (!uiState.hasSensorSupport) {
-                Spacer(modifier = Modifier.height(6.dp))
                 HudInlineNotice(
                     text = AppStrings.pick(appLang, "Orientation sensors not detected on this device.", "لم يتم العثور على حساسات الاتجاه."),
                     color = NorthRed,
                     shadow = hudTextShadow
                 )
             } else if (uiState.emfStatus == EmfStatus.INTERFERENCE) {
-                Spacer(modifier = Modifier.height(4.dp))
                 HudInlineNotice(
                     text = AppStrings.pick(
                         appLang,
@@ -339,7 +397,6 @@ fun CompassHudOverlay(
                     onClick = onOpenCalibration
                 )
             } else if (uiState.waitingForGpsForTrueNorth) {
-                Spacer(modifier = Modifier.height(4.dp))
                 HudInlineNotice(
                     text = if (hasLocationPermission) {
                         AppStrings.pick(appLang, "Acquiring GPS fix for True North...", "جارٍ تحديد موقع GPS للشمال الحقيقي...")
@@ -353,7 +410,7 @@ fun CompassHudOverlay(
             }
         }
 
-        // 4. Bottom Interactive Dock: Toast + EV Slider + Clinometer + Radar & Tools + Main Bar
+        // 4. Bottom Interactive Dock: Toast + Optical Alignment + Tapped Card + EV + Clinometer + Radar & Tools + Main Bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -369,7 +426,7 @@ fun CompassHudOverlay(
                         .shadow(4.dp, RoundedCornerShape(50))
                         .clip(RoundedCornerShape(50))
                         .background(if (nightRed) NightRedPill else LightSurfacePill)
-                        .border(1.dp, if (nightRed) NightRedBorder else accent, RoundedCornerShape(50))
+                        .border(1.2.dp, if (nightRed) NightRedBorder else accent, RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
@@ -379,6 +436,23 @@ fun CompassHudOverlay(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+
+            if (opticalAlignTarget != null) {
+                OpticalAlignmentOverlay(
+                    selectedTarget = opticalAlignTarget,
+                    celestialSnapshot = celestialSnapshot,
+                    rawTrueAzimuthDeg = rawTrueAzimuthDeg,
+                    rawPitchDeg = rawPitchDeg,
+                    currentHeadingOffsetDeg = settings.manualHeadingOffsetDeg,
+                    currentPitchOffsetDeg = settings.manualPitchOffsetDeg,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onSelectTarget = onSelectOpticalAlignTarget,
+                    onApplyAlignment = onApplyOpticalAlignment,
+                    onResetOffset = onResetManualOffsets,
+                    onClose = onCloseOpticalAlignment
+                )
             }
 
             if (tappedMarker != null) {
@@ -395,6 +469,7 @@ fun CompassHudOverlay(
                     nightRed = nightRed,
                     onToggleTrackRedLine = { onToggleTrackMarker(tappedMarker) },
                     onOpenInMaps = { onOpenMarkerInMaps(tappedMarker) },
+                    onShareQr = { onShareMarkerQr(tappedMarker) },
                     onDismiss = onDismissTappedMarker
                 )
             }
@@ -434,6 +509,7 @@ fun CompassHudOverlay(
                         markers = visibleMarkers,
                         horizonRangeKm = settings.horizonRangeKm,
                         zoomRatio = zoomRatio,
+                        courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
                         nightRed = nightRed
                     )
                 }
@@ -446,6 +522,42 @@ fun CompassHudOverlay(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (com.arballcompass.model.QuickTool.HIGH_CONTRAST in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Contrast,
+                            contentDescription = "Increase Contrast",
+                            label = AppStrings.pick(appLang, "Contrast", "تباين"),
+                            active = settings.highContrastMode,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF0F172A),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onToggleHighContrast
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.COURSE_LOCK in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Navigation,
+                            contentDescription = "Course Lock",
+                            label = AppStrings.pick(appLang, "Course", "مسار ثابت"),
+                            active = courseLockDisplayAzimuthDeg != null,
+                            activeColor = if (nightRed) NightRedInk else if (courseDriftState?.isOffCourse == true) NorthRed else GpsGreen,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onToggleCourseLock
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.QR_SHARE in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.QrCode2,
+                            contentDescription = "QR Location Share",
+                            label = "QR",
+                            active = false,
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onOpenQrShareCurrent
+                        )
+                    }
                     if (com.arballcompass.model.QuickTool.QIBLA in enabledTools) {
                         QuickRoundToolButton(
                             icon = Icons.Rounded.Explore,
@@ -454,6 +566,7 @@ fun CompassHudOverlay(
                             active = settings.qiblaModeEnabled,
                             activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleQibla
                         )
                     }
@@ -469,6 +582,7 @@ fun CompassHudOverlay(
                             active = settings.pathThickness != com.arballcompass.model.PathThickness.MEDIUM,
                             activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onCyclePathThickness
                         )
                     }
@@ -480,6 +594,7 @@ fun CompassHudOverlay(
                             active = settings.customWaypoints.isNotEmpty(),
                             activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onOpenSaveWaypoint
                         )
                     }
@@ -491,6 +606,7 @@ fun CompassHudOverlay(
                             active = isBacktrackRecording,
                             activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleBacktrack
                         )
                     }
@@ -502,6 +618,7 @@ fun CompassHudOverlay(
                             active = lockedBearingA != null,
                             activeColor = if (nightRed) NightRedInk else accent,
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleBearingLock
                         )
                     }
@@ -513,6 +630,7 @@ fun CompassHudOverlay(
                             active = torchEnabled,
                             activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleTorch
                         )
                     }
@@ -524,6 +642,7 @@ fun CompassHudOverlay(
                             active = showExposureBar || exposureIndex != 0,
                             activeColor = if (nightRed) NightRedInk else accent,
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleExposureBar
                         )
                     }
@@ -535,6 +654,7 @@ fun CompassHudOverlay(
                             active = settings.showClinometer,
                             activeColor = if (nightRed) NightRedInk else accent,
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onToggleClinometer
                         )
                     }
@@ -546,6 +666,7 @@ fun CompassHudOverlay(
                             active = false,
                             activeColor = if (nightRed) NightRedInk else accent,
                             nightRed = nightRed,
+                            highContrast = highContrast,
                             onClick = onCaptureArPhoto
                         )
                     }
@@ -614,6 +735,7 @@ private fun TopLeftUnifiedTelemetry(
     settings: CompassSettings,
     isLiveCamera: Boolean,
     nightRed: Boolean,
+    highContrast: Boolean,
     hasLocationPermission: Boolean,
     primaryColor: Color,
     secondaryColor: Color,
@@ -628,6 +750,7 @@ private fun TopLeftUnifiedTelemetry(
     val pitchInt = uiState.pitchDeg.roundToInt()
     val rollInt = uiState.rollDeg.roundToInt()
     val isTrue = settings.northMode == NorthMode.TRUE_NORTH
+    val telemetryWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.SemiBold
 
     val modeColor = when {
         nightRed -> NightRedInk
@@ -667,7 +790,7 @@ private fun TopLeftUnifiedTelemetry(
             style = TextStyle(
                 color = secondaryColor,
                 fontSize = TopHudUniformFontSize,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
                 letterSpacing = 0.8.sp,
                 shadow = shadow
             )
@@ -679,7 +802,7 @@ private fun TopLeftUnifiedTelemetry(
                 style = TextStyle(
                     color = primaryColor,
                     fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                     lineHeight = 38.sp,
                     shadow = shadow
@@ -747,14 +870,14 @@ private fun TopLeftUnifiedTelemetry(
                 style = TextStyle(
                     color = emfColor,
                     fontSize = TopHudUniformFontSize,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
                     shadow = shadow
                 )
             )
         }
 
-        // Former Top-Right Telemetry — now stacked neatly directly BELOW Top-Left telemetry
+        // Former Top-Right Telemetry — stacked neatly directly BELOW Top-Left telemetry
         Column(
             modifier = Modifier
                 .padding(top = 3.dp)
@@ -767,7 +890,7 @@ private fun TopLeftUnifiedTelemetry(
                 style = TextStyle(
                     color = primaryColor,
                     fontSize = TopHudUniformFontSize,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
                     shadow = shadow
                 )
@@ -782,7 +905,7 @@ private fun TopLeftUnifiedTelemetry(
                 style = TextStyle(
                     color = primaryColor,
                     fontSize = TopHudUniformFontSize,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
                     shadow = shadow
                 )
@@ -794,7 +917,7 @@ private fun TopLeftUnifiedTelemetry(
                     style = TextStyle(
                         color = secondaryColor,
                         fontSize = TopHudUniformFontSize,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = telemetryWeight,
                         fontFamily = FontFamily.Monospace,
                         shadow = shadow
                     )
@@ -804,7 +927,7 @@ private fun TopLeftUnifiedTelemetry(
                     style = TextStyle(
                         color = secondaryColor,
                         fontSize = TopHudUniformFontSize,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = telemetryWeight,
                         fontFamily = FontFamily.Monospace,
                         shadow = shadow
                     )
@@ -853,7 +976,7 @@ private fun TopLeftUnifiedTelemetry(
                             else -> MaterialTheme.colorScheme.primary
                         },
                         fontSize = TopHudUniformFontSize,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = telemetryWeight,
                         fontFamily = FontFamily.Monospace,
                         shadow = shadow
                     )
@@ -869,18 +992,27 @@ private fun CompactTopBadge(
     text: String,
     tint: Color,
     nightRed: Boolean,
+    highContrast: Boolean = false,
     onClick: (() -> Unit)?
 ) {
-    val bg = if (nightRed) NightRedPill else LightSurfacePill
-    val border = if (nightRed) NightRedBorder else LightBorderSubtle
-    val ink = if (nightRed) NightRedInk else InkPrimary
+    val bg = when {
+        nightRed -> NightRedPill
+        highContrast -> Color.White
+        else -> LightSurfacePill
+    }
+    val border = when {
+        nightRed -> NightRedBorder
+        highContrast -> InkPrimary
+        else -> LightBorderSubtle
+    }
+    val ink = if (nightRed) NightRedInk else if (highContrast) Color.Black else InkPrimary
 
     Row(
         modifier = Modifier
             .shadow(3.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(50))
+            .border(if (highContrast) 1.6.dp else 1.dp, border, RoundedCornerShape(50))
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -892,7 +1024,7 @@ private fun CompactTopBadge(
             color = ink,
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
+            fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold
         )
     }
 }
@@ -903,6 +1035,8 @@ private fun CenterArReticle(
     pitchDeg: Float,
     rollDeg: Float,
     angleUnit: com.arballcompass.model.AngleUnit,
+    reticleStyle: ReticleStyle,
+    highContrast: Boolean,
     lockedTarget: LockedTargetInfo?,
     accentColor: Color,
     textColor: Color,
@@ -916,6 +1050,8 @@ private fun CenterArReticle(
         MarkerKind.TRACKED_CITY -> Color(0xFFFB7185)
         else -> accentColor
     }
+    val strokeBoost = if (highContrast) 1.55f else 1.0f
+    val haloAlpha = if (highContrast) 0.78f else 0.30f
 
     Column(
         modifier = modifier,
@@ -945,53 +1081,96 @@ private fun CenterArReticle(
                 val cy = size.height / 2f
                 val outerRadius = size.minDimension * 0.35f
                 val innerGap = 8.dp.toPx()
+                val haloColor = Color.Black.copy(alpha = haloAlpha)
+                val mainStroke = (if (lockedTarget != null) 2.4f else 1.6f) * strokeBoost
 
-                drawCircle(
-                    color = Color(0x44000000),
-                    radius = outerRadius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 3.2.dp.toPx())
-                )
-                drawCircle(
-                    color = activeColor.copy(alpha = if (lockedTarget != null) 1f else 0.85f),
-                    radius = outerRadius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = if (lockedTarget != null) 2.4.dp.toPx() else 1.5.dp.toPx())
-                )
+                when (reticleStyle) {
+                    ReticleStyle.MINIMAL_DOT -> {
+                        drawCircle(color = haloColor, radius = 6.dp.toPx() * strokeBoost, center = Offset(cx, cy))
+                        drawCircle(color = activeColor, radius = 3.8.dp.toPx() * strokeBoost, center = Offset(cx, cy))
+                    }
+                    ReticleStyle.CROSSHAIR -> {
+                        val arm = outerRadius + 10.dp.toPx()
+                        val gap = 7.dp.toPx()
+                        // Dark contrast halo lines
+                        drawLine(haloColor, Offset(cx - arm, cy), Offset(cx - gap, cy), (mainStroke + 2.2f).dp.toPx())
+                        drawLine(haloColor, Offset(cx + gap, cy), Offset(cx + arm, cy), (mainStroke + 2.2f).dp.toPx())
+                        drawLine(haloColor, Offset(cx, cy - arm), Offset(cx, cy - gap), (mainStroke + 2.2f).dp.toPx())
+                        drawLine(haloColor, Offset(cx, cy + gap), Offset(cx, cy + arm), (mainStroke + 2.2f).dp.toPx())
+                        // Crisp foreground crosshair
+                        drawLine(activeColor, Offset(cx - arm, cy), Offset(cx - gap, cy), mainStroke.dp.toPx())
+                        drawLine(activeColor, Offset(cx + gap, cy), Offset(cx + arm, cy), mainStroke.dp.toPx())
+                        drawLine(activeColor, Offset(cx, cy - arm), Offset(cx, cy - gap), mainStroke.dp.toPx())
+                        drawLine(activeColor, Offset(cx, cy + gap), Offset(cx, cy + arm), mainStroke.dp.toPx())
+                        drawCircle(color = activeColor, radius = 2.4.dp.toPx() * strokeBoost, center = Offset(cx, cy))
+                    }
+                    ReticleStyle.TARGET_RING -> {
+                        val rInner = outerRadius * 0.48f
+                        drawCircle(haloColor, outerRadius, Offset(cx, cy), style = Stroke((mainStroke + 2.4f).dp.toPx()))
+                        drawCircle(activeColor, outerRadius, Offset(cx, cy), style = Stroke(mainStroke.dp.toPx()))
+                        drawCircle(haloColor, rInner, Offset(cx, cy), style = Stroke((mainStroke + 1.8f).dp.toPx()))
+                        drawCircle(activeColor.copy(alpha = 0.9f), rInner, Offset(cx, cy), style = Stroke((mainStroke * 0.85f).dp.toPx()))
+                        drawCircle(activeColor, 2.8.dp.toPx() * strokeBoost, Offset(cx, cy))
+                        for (angle in listOf(0f, 90f, 180f, 270f)) {
+                            rotate(degrees = angle, pivot = Offset(cx, cy)) {
+                                drawLine(haloColor, Offset(cx, cy - outerRadius - 6.dp.toPx()), Offset(cx, cy - rInner - 2.dp.toPx()), (mainStroke + 2f).dp.toPx())
+                                drawLine(activeColor, Offset(cx, cy - outerRadius - 6.dp.toPx()), Offset(cx, cy - rInner - 2.dp.toPx()), mainStroke.dp.toPx())
+                            }
+                        }
+                    }
+                    ReticleStyle.STANDARD -> {
+                        drawCircle(
+                            color = haloColor,
+                            radius = outerRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = (3.2f * strokeBoost).dp.toPx())
+                        )
+                        drawCircle(
+                            color = activeColor.copy(alpha = if (lockedTarget != null || highContrast) 1f else 0.85f),
+                            radius = outerRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = mainStroke.dp.toPx())
+                        )
 
-                drawCircle(
-                    color = activeColor,
-                    radius = if (lockedTarget != null) 3.4.dp.toPx() else 2.6.dp.toPx(),
-                    center = Offset(cx, cy)
-                )
+                        drawCircle(
+                            color = activeColor,
+                            radius = (if (lockedTarget != null) 3.4f else 2.6f) * strokeBoost.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
 
-                rotate(degrees = -rollDeg, pivot = Offset(cx, cy)) {
-                    drawLine(
-                        color = activeColor,
-                        start = Offset(cx - outerRadius - 12.dp.toPx(), cy),
-                        end = Offset(cx - innerGap, cy),
-                        strokeWidth = 2.dp.toPx()
-                    )
-                    drawLine(
-                        color = activeColor,
-                        start = Offset(cx + innerGap, cy),
-                        end = Offset(cx + outerRadius + 12.dp.toPx(), cy),
-                        strokeWidth = 2.dp.toPx()
-                    )
+                        rotate(degrees = -rollDeg, pivot = Offset(cx, cy)) {
+                            if (highContrast) {
+                                drawLine(haloColor, Offset(cx - outerRadius - 12.dp.toPx(), cy), Offset(cx - innerGap, cy), (mainStroke + 2.4f).dp.toPx())
+                                drawLine(haloColor, Offset(cx + innerGap, cy), Offset(cx + outerRadius + 12.dp.toPx(), cy), (mainStroke + 2.4f).dp.toPx())
+                            }
+                            drawLine(
+                                color = activeColor,
+                                start = Offset(cx - outerRadius - 12.dp.toPx(), cy),
+                                end = Offset(cx - innerGap, cy),
+                                strokeWidth = (2f * strokeBoost).dp.toPx()
+                            )
+                            drawLine(
+                                color = activeColor,
+                                start = Offset(cx + innerGap, cy),
+                                end = Offset(cx + outerRadius + 12.dp.toPx(), cy),
+                                strokeWidth = (2f * strokeBoost).dp.toPx()
+                            )
+                        }
+
+                        drawLine(
+                            color = activeColor.copy(alpha = if (highContrast) 1f else 0.85f),
+                            start = Offset(cx, cy - outerRadius - 7.dp.toPx()),
+                            end = Offset(cx, cy - outerRadius + 4.dp.toPx()),
+                            strokeWidth = (1.8f * strokeBoost).dp.toPx()
+                        )
+                        drawLine(
+                            color = activeColor.copy(alpha = if (highContrast) 1f else 0.85f),
+                            start = Offset(cx, cy + outerRadius - 4.dp.toPx()),
+                            end = Offset(cx, cy + outerRadius + 7.dp.toPx()),
+                            strokeWidth = (1.8f * strokeBoost).dp.toPx()
+                        )
+                    }
                 }
-
-                drawLine(
-                    color = activeColor.copy(alpha = 0.85f),
-                    start = Offset(cx, cy - outerRadius - 7.dp.toPx()),
-                    end = Offset(cx, cy - outerRadius + 4.dp.toPx()),
-                    strokeWidth = 1.8.dp.toPx()
-                )
-                drawLine(
-                    color = activeColor.copy(alpha = 0.85f),
-                    start = Offset(cx, cy + outerRadius - 4.dp.toPx()),
-                    end = Offset(cx, cy + outerRadius + 7.dp.toPx()),
-                    strokeWidth = 1.8.dp.toPx()
-                )
             }
         }
 
@@ -1001,7 +1180,7 @@ private fun CenterArReticle(
                 color = textColor,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
                 shadow = textShadow
             )
         )
@@ -1016,17 +1195,27 @@ private fun QuickRoundToolButton(
     active: Boolean,
     activeColor: Color,
     nightRed: Boolean,
+    highContrast: Boolean = false,
     onClick: () -> Unit
 ) {
-    val bg = if (nightRed) NightRedPill else LightSurfacePill
+    val bg = when {
+        nightRed -> NightRedPill
+        highContrast && active -> Color(0xFF0F172A)
+        highContrast -> Color.White
+        else -> LightSurfacePill
+    }
     val border = when {
+        highContrast && active -> Color.White
         active -> activeColor
         nightRed -> NightRedBorder
+        highContrast -> InkPrimary
         else -> LightBorderSubtle
     }
     val tint = when {
+        highContrast && active && !nightRed -> Color.White
         active -> activeColor
         nightRed -> NightRedInk
+        highContrast -> Color.Black
         else -> InkPrimary
     }
 
@@ -1035,7 +1224,7 @@ private fun QuickRoundToolButton(
             .shadow(4.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(if (active) 1.6.dp else 1.dp, border, RoundedCornerShape(14.dp))
+            .border(if (active || highContrast) 1.8.dp else 1.dp, border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1050,7 +1239,7 @@ private fun QuickRoundToolButton(
             text = label,
             color = tint,
             fontSize = 9.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold
         )
     }
 }

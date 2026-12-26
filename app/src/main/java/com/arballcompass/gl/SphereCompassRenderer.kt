@@ -101,6 +101,18 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     @Volatile
     private var cameraZoomRatio: Float = 1f
 
+    @Volatile
+    private var courseLockTrueAzimuthDeg: Float? = null
+
+    @Volatile
+    private var courseLockOffCourse: Boolean = false
+
+    private var cachedCourseAzimuthDeg: Float = Float.NaN
+    private var courseCorridorBuffer: FloatBuffer? = null
+    private var courseCorridorVertexCount: Int = 0
+    private var courseCenterLineBuffer: FloatBuffer? = null
+    private var courseCenterLineVertexCount: Int = 0
+
     private var currentSphereZRotDeg: Float = 0f
     private var viewportWidth = 1
     private var viewportHeight = 1
@@ -158,14 +170,20 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         cameraZoomRatio = zoomRatio.coerceIn(1f, 4f)
     }
 
+    fun updateCourseLock(trueAzimuthDeg: Float?, isOffCourse: Boolean) {
+        courseLockTrueAzimuthDeg = trueAzimuthDeg
+        courseLockOffCourse = isOffCourse
+    }
+
     fun updateCityMarkers(
         markers: List<ResolvedCityMarker>,
         distanceUnit: DistanceUnit,
         cityLanguage: CityNameLanguage,
         zoomRatio: Float,
-        trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList()
+        trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList(),
+        highContrast: Boolean = false
     ) {
-        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints)
+        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints, highContrast)
     }
 
     fun updateCelestial(
@@ -274,6 +292,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
         val liveCamera = isLiveCameraActive
         val nightRed = currentSettings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
+        val highContrast = currentSettings.highContrastMode
         val targetFov = resolveEffectiveFov()
         if (abs(targetFov - activeFovDeg) > 0.08f) {
             updateProjectionMatrix(targetFov)
@@ -296,7 +315,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             System.arraycopy(latestViewMatrix, 0, viewMatrix, 0, 16)
         }
 
-        val manualPitch = currentSettings.manualPitchOffsetDeg.coerceIn(-15f, 15f)
+        val manualPitch = currentSettings.manualPitchOffsetDeg.coerceIn(-25f, 25f)
         val effectiveView = if (abs(manualPitch) > 0.05f) {
             Matrix.setIdentityM(pitchOffsetMatrix, 0)
             Matrix.rotateM(pitchOffsetMatrix, 0, -manualPitch, 1f, 0f, 0f)
@@ -306,7 +325,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             viewMatrix
         }
 
-        val manualHeading = currentSettings.manualHeadingOffsetDeg.coerceIn(-15f, 15f)
+        val manualHeading = currentSettings.manualHeadingOffsetDeg.coerceIn(-60f, 60f)
         val targetZRot = OrientationMath.sphereModelZRotationDeg(
             declinationDeg = declinationDeg,
             northMode = currentSettings.northMode,
@@ -323,67 +342,84 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         Matrix.rotateM(modelMatrix, 0, currentSphereZRotDeg, 0f, 0f, 1f)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
-        val opacity = currentSettings.gridOpacity.coerceIn(0.2f, 1.0f)
-        val primaryColor = resolvePrimaryLineColor(currentSettings.sphereTheme, liveCamera, nightRed)
-        val horizonColor = resolveHorizonLineColor(currentSettings.sphereTheme, liveCamera, nightRed)
-        val northColor = floatArrayOf(0.96f, 0.18f, 0.22f, 0.98f)
+        val opacity = if (highContrast) 1.0f else currentSettings.gridOpacity.coerceIn(0.2f, 1.0f)
+        val primaryColor = resolvePrimaryLineColor(currentSettings.sphereTheme, liveCamera, nightRed, highContrast)
+        val horizonColor = resolveHorizonLineColor(currentSettings.sphereTheme, liveCamera, nightRed, highContrast)
+        val northColor = floatArrayOf(1.0f, if (highContrast) 0.14f else 0.18f, 0.22f, 1.0f)
+        val haloColor = floatArrayOf(0f, 0f, 0f, 0.68f)
 
         // --- PASS 1: 3D Spherical Wireframe Grid ---
         GLES30.glUseProgram(lineProgram)
         GLES30.glUniformMatrix4fv(lineMvpHandle, 1, false, mvpMatrix, 0)
 
+        if (highContrast && !nightRed) {
+            drawLines(geometry.minorMeridiansBuffer, geometry.minorMeridiansVertexCount, 4.2f, haloColor, 0.55f)
+        }
         drawLines(
             buffer = geometry.minorMeridiansBuffer,
             vertexCount = geometry.minorMeridiansVertexCount,
-            lineWidth = 1.8f,
+            lineWidth = if (highContrast) 3.0f else 1.8f,
             rgba = primaryColor,
-            alphaScale = opacity * 0.65f
+            alphaScale = if (highContrast) 0.96f else opacity * 0.65f
         )
 
         if (currentSettings.showElevationRings) {
+            if (highContrast && !nightRed) {
+                drawLines(geometry.elevationRingsBuffer, geometry.elevationRingsVertexCount, 4.0f, haloColor, 0.52f)
+            }
             drawLines(
                 buffer = geometry.elevationRingsBuffer,
                 vertexCount = geometry.elevationRingsVertexCount,
-                lineWidth = 1.6f,
+                lineWidth = if (highContrast) 2.8f else 1.6f,
                 rgba = primaryColor,
-                alphaScale = opacity * 0.58f
+                alphaScale = if (highContrast) 0.92f else opacity * 0.58f
             )
             drawLines(
                 buffer = geometry.polarCapsBuffer,
                 vertexCount = geometry.polarCapsVertexCount,
-                lineWidth = 2.4f,
+                lineWidth = if (highContrast) 3.6f else 2.4f,
                 rgba = horizonColor,
-                alphaScale = opacity * 0.80f
+                alphaScale = if (highContrast) 1.0f else opacity * 0.80f
             )
         }
 
+        if (highContrast && !nightRed) {
+            drawLines(geometry.cardinalMeridiansBuffer, geometry.cardinalMeridiansVertexCount, 5.6f, haloColor, 0.72f)
+        }
         drawLines(
             buffer = geometry.cardinalMeridiansBuffer,
             vertexCount = geometry.cardinalMeridiansVertexCount,
-            lineWidth = 2.8f,
+            lineWidth = if (highContrast) 4.2f else 2.8f,
             rgba = horizonColor,
-            alphaScale = opacity * 0.82f
+            alphaScale = if (highContrast) 1.0f else opacity * 0.82f
         )
 
+        if (highContrast && !nightRed) {
+            drawLines(geometry.horizonBuffer, geometry.horizonVertexCount, 7.6f, haloColor, 0.78f)
+            drawLines(geometry.horizonTicksBuffer, geometry.horizonTicksVertexCount, 5.2f, haloColor, 0.72f)
+        }
         drawLines(
             buffer = geometry.horizonBuffer,
             vertexCount = geometry.horizonVertexCount,
-            lineWidth = 4.2f,
+            lineWidth = if (highContrast) 5.8f else 4.2f,
             rgba = horizonColor,
             alphaScale = opacity
         )
         drawLines(
             buffer = geometry.horizonTicksBuffer,
             vertexCount = geometry.horizonTicksVertexCount,
-            lineWidth = 2.6f,
+            lineWidth = if (highContrast) 3.8f else 2.6f,
             rgba = horizonColor,
-            alphaScale = opacity * 0.90f
+            alphaScale = if (highContrast) 1.0f else opacity * 0.90f
         )
 
+        if (highContrast && !nightRed) {
+            drawLines(geometry.northMeridianBuffer, geometry.northMeridianVertexCount, 8.0f, haloColor, 0.80f)
+        }
         drawLines(
             buffer = geometry.northMeridianBuffer,
             vertexCount = geometry.northMeridianVertexCount,
-            lineWidth = 4.6f,
+            lineWidth = if (highContrast) 6.2f else 4.6f,
             rgba = northColor,
             alphaScale = opacity
         )
@@ -400,14 +436,14 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             GLES30.glUniformMatrix4fv(lineMvpHandle, 1, false, mvpMatrix, 0)
 
             val secondaryColor = when {
-                nightRed -> floatArrayOf(0.95f, 0.25f, 0.20f, 0.96f)
-                currentSettings.northMode == NorthMode.TRUE_NORTH -> floatArrayOf(0.85f, 0.47f, 0.02f, 0.96f)
-                else -> floatArrayOf(0.02f, 0.59f, 0.41f, 0.96f)
+                nightRed -> floatArrayOf(0.95f, 0.25f, 0.20f, 0.98f)
+                currentSettings.northMode == NorthMode.TRUE_NORTH -> floatArrayOf(0.95f, 0.56f, 0.04f, 0.98f)
+                else -> floatArrayOf(0.04f, 0.74f, 0.52f, 0.98f)
             }
             drawLines(
                 buffer = geometry.secondaryNorthMarkerBuffer,
                 vertexCount = geometry.secondaryNorthMarkerVertexCount,
-                lineWidth = 3.2f,
+                lineWidth = if (highContrast) 4.4f else 3.2f,
                 rgba = secondaryColor,
                 alphaScale = opacity
             )
@@ -421,14 +457,14 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, labels.textureId)
         GLES30.glUniform1i(labelTextureHandle, 0)
 
-        drawLabels(labels.cardinalBuffer, labels.cardinalVertexCount, opacity.coerceAtLeast(0.70f))
+        drawLabels(labels.cardinalBuffer, labels.cardinalVertexCount, if (highContrast) 1.0f else opacity.coerceAtLeast(0.70f))
 
         if (currentSettings.showDegreeLabels) {
-            drawLabels(labels.degreeBuffer, labels.degreeVertexCount, opacity * 0.92f)
+            drawLabels(labels.degreeBuffer, labels.degreeVertexCount, if (highContrast) 1.0f else opacity * 0.92f)
         }
 
         if (currentSettings.showElevationRings) {
-            drawLabels(labels.elevationBuffer, labels.elevationVertexCount, opacity * 0.88f)
+            drawLabels(labels.elevationBuffer, labels.elevationVertexCount, if (highContrast) 1.0f else opacity * 0.88f)
         }
 
         if (showSecondary) {
@@ -444,7 +480,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
 
-        // Compute True North MVP for real-world celestial, star & geographic layers
+        // Compute True North MVP for real-world celestial, star, course & geographic layers
         val geoZRot = (if (hasLocationFix) declinationDeg else 0f) + manualHeading
         Matrix.setIdentityM(trueNorthModelMatrix, 0)
         Matrix.rotateM(trueNorthModelMatrix, 0, geoZRot, 0f, 0f, 1f)
@@ -455,6 +491,14 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             latestViewportW = viewportWidth
             latestViewportH = viewportHeight
         }
+
+        // --- PASS 2B: 3D Course Lock Corridor (±10° guide rails & center course gate) ---
+        drawCourseLockCorridor(
+            trueNorthMvp = trueNorthMvpMatrix,
+            opacity = opacity,
+            nightRed = nightRed,
+            highContrast = highContrast
+        )
 
         // --- PASS 3: Polaris & Bright Stars Overlay ---
         if (currentSettings.showStarsOverlay && hasLocationFix) {
@@ -490,7 +534,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        // --- PASS 5: Anti-Overlap Cities, Peaks, Qibla, Waypoints & Backtrack Trail ---
+        // --- PASS 5: Anti-Overlap Cities, Peaks, Landmarks, Airports, Qibla, Waypoints & Backtrack Trail ---
         cityLayer.syncIfNeeded()
         cityLayer.drawLines(
             lineProgram = lineProgram,
@@ -499,7 +543,8 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             trueNorthMvpMatrix = trueNorthMvpMatrix,
             opacity = opacity,
             isLiveCamera = liveCamera,
-            nightVisionRed = nightRed
+            nightVisionRed = nightRed,
+            highContrast = highContrast
         )
         cityLayer.drawLabels(
             labelProgram = labelProgram,
@@ -507,7 +552,8 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             textureHandle = labelTextureHandle,
             alphaHandle = labelAlphaHandle,
             trueNorthMvpMatrix = trueNorthMvpMatrix,
-            opacity = opacity
+            opacity = opacity,
+            highContrast = highContrast
         )
 
         // --- Optional AR Frame Capture for Gallery Snapshot ---
@@ -516,6 +562,74 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             runCatching { readFramebufferBitmap(viewportWidth, viewportHeight) }
                 .onSuccess { bmp -> captureCb(bmp) }
         }
+    }
+
+    private fun drawCourseLockCorridor(
+        trueNorthMvp: FloatArray,
+        opacity: Float,
+        nightRed: Boolean,
+        highContrast: Boolean
+    ) {
+        val courseAz = courseLockTrueAzimuthDeg ?: return
+        if (cachedCourseAzimuthDeg.isNaN() || abs(cachedCourseAzimuthDeg - courseAz) > 0.05f) {
+            cachedCourseAzimuthDeg = courseAz
+            val r = SphereGeometryBuilder.SPHERE_RADIUS * 0.975f
+            val leftAz = OrientationMath.normalizeDegrees(courseAz - 10f)
+            val rightAz = OrientationMath.normalizeDegrees(courseAz + 10f)
+
+            val railVerts = mutableListOf<Float>()
+            // Left and right ±10° vertical corridor gate posts (-14° to +14° elevation)
+            for (az in listOf(leftAz, rightAz)) {
+                val pBot = OrientationMath.sphericalEnuToCartesian(az, -14f, r)
+                val pTop = OrientationMath.sphericalEnuToCartesian(az, 14f, r)
+                railVerts.addAll(pBot.toList()); railVerts.addAll(pTop.toList())
+            }
+            // Top & bottom gate crossbar segments
+            for (el in listOf(-14f, 14f)) {
+                val pL = OrientationMath.sphericalEnuToCartesian(leftAz, el, r)
+                val pR = OrientationMath.sphericalEnuToCartesian(rightAz, el, r)
+                railVerts.addAll(pL.toList()); railVerts.addAll(pR.toList())
+            }
+            // Ground perspective rails leading from viewer feet toward ±10° corridor posts
+            val pLeftFoot = OrientationMath.sphericalEnuToCartesian(leftAz, -42f, 2.2f)
+            val pLeftHor = OrientationMath.sphericalEnuToCartesian(leftAz, 0f, r)
+            val pRightFoot = OrientationMath.sphericalEnuToCartesian(rightAz, -42f, 2.2f)
+            val pRightHor = OrientationMath.sphericalEnuToCartesian(rightAz, 0f, r)
+            railVerts.addAll(pLeftFoot.toList()); railVerts.addAll(pLeftHor.toList())
+            railVerts.addAll(pRightFoot.toList()); railVerts.addAll(pRightHor.toList())
+
+            val centerVerts = mutableListOf<Float>()
+            val cBot = OrientationMath.sphericalEnuToCartesian(courseAz, -18f, r)
+            val cTop = OrientationMath.sphericalEnuToCartesian(courseAz, 18f, r)
+            centerVerts.addAll(cBot.toList()); centerVerts.addAll(cTop.toList())
+            val cFoot = OrientationMath.sphericalEnuToCartesian(courseAz, -45f, 2.0f)
+            val cHor = OrientationMath.sphericalEnuToCartesian(courseAz, 0f, r)
+            centerVerts.addAll(cFoot.toList()); centerVerts.addAll(cHor.toList())
+
+            courseCorridorBuffer = SphereGeometryBuilder.toFloatBuffer(railVerts)
+            courseCorridorVertexCount = railVerts.size / 3
+            courseCenterLineBuffer = SphereGeometryBuilder.toFloatBuffer(centerVerts)
+            courseCenterLineVertexCount = centerVerts.size / 3
+        }
+
+        val railBuf = courseCorridorBuffer ?: return
+        val centerBuf = courseCenterLineBuffer ?: return
+        val offCourse = courseLockOffCourse
+
+        GLES30.glUseProgram(lineProgram)
+        GLES30.glUniformMatrix4fv(lineMvpHandle, 1, false, trueNorthMvp, 0)
+
+        val corridorColor = when {
+            nightRed -> floatArrayOf(1.0f, 0.25f, 0.22f, 0.96f)
+            offCourse -> floatArrayOf(1.0f, 0.45f, 0.12f, 0.96f)
+            else -> floatArrayOf(0.10f, 0.92f, 0.56f, 0.96f)
+        }
+        if (highContrast && !nightRed) {
+            drawLines(railBuf, courseCorridorVertexCount, 6.2f, floatArrayOf(0f, 0f, 0f, 0.72f), 1.0f)
+            drawLines(centerBuf, courseCenterLineVertexCount, 7.0f, floatArrayOf(0f, 0f, 0f, 0.75f), 1.0f)
+        }
+        drawLines(railBuf, courseCorridorVertexCount, if (highContrast) 4.4f else 3.2f, corridorColor, opacity)
+        drawLines(centerBuf, courseCenterLineVertexCount, if (highContrast) 5.2f else 3.8f, corridorColor, opacity)
     }
 
     private fun readFramebufferBitmap(width: Int, height: Int): Bitmap {
@@ -545,16 +659,25 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private fun resolvePrimaryLineColor(
         theme: SphereTheme,
         liveCamera: Boolean,
-        nightRed: Boolean
+        nightRed: Boolean,
+        highContrast: Boolean
     ): FloatArray {
-        if (nightRed) return floatArrayOf(0.85f, 0.12f, 0.12f, 0.56f)
+        if (nightRed) return floatArrayOf(0.95f, 0.14f, 0.14f, if (highContrast) 0.96f else 0.56f)
+        if (highContrast && liveCamera) {
+            return when (theme) {
+                SphereTheme.CYBER_CYAN -> floatArrayOf(0.58f, 0.94f, 1.0f, 0.96f)
+                SphereTheme.AVIATION_AMBER -> floatArrayOf(1.0f, 0.88f, 0.35f, 0.96f)
+                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.45f, 1.0f, 0.72f, 0.96f)
+            }
+        }
         return if (liveCamera) {
             theme.primaryRgba
         } else {
+            val a = if (highContrast) 0.92f else 0.52f
             when (theme) {
-                SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.52f, 0.78f, 0.52f)
-                SphereTheme.AVIATION_AMBER -> floatArrayOf(0.82f, 0.45f, 0.02f, 0.52f)
-                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.02f, 0.58f, 0.40f, 0.52f)
+                SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.44f, 0.72f, a)
+                SphereTheme.AVIATION_AMBER -> floatArrayOf(0.76f, 0.38f, 0.01f, a)
+                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.01f, 0.52f, 0.34f, a)
             }
         }
     }
@@ -562,16 +685,25 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private fun resolveHorizonLineColor(
         theme: SphereTheme,
         liveCamera: Boolean,
-        nightRed: Boolean
+        nightRed: Boolean,
+        highContrast: Boolean
     ): FloatArray {
-        if (nightRed) return floatArrayOf(0.98f, 0.18f, 0.18f, 0.92f)
+        if (nightRed) return floatArrayOf(1.0f, 0.22f, 0.22f, if (highContrast) 1.0f else 0.92f)
+        if (highContrast && liveCamera) {
+            return when (theme) {
+                SphereTheme.CYBER_CYAN -> floatArrayOf(0.78f, 0.97f, 1.0f, 1.0f)
+                SphereTheme.AVIATION_AMBER -> floatArrayOf(1.0f, 0.93f, 0.52f, 1.0f)
+                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.58f, 1.0f, 0.82f, 1.0f)
+            }
+        }
         return if (liveCamera) {
             theme.horizonRgba
         } else {
+            val a = if (highContrast) 1.0f else 0.92f
             when (theme) {
-                SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.48f, 0.76f, 0.92f)
-                SphereTheme.AVIATION_AMBER -> floatArrayOf(0.80f, 0.42f, 0.02f, 0.92f)
-                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.02f, 0.55f, 0.38f, 0.92f)
+                SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.42f, 0.72f, a)
+                SphereTheme.AVIATION_AMBER -> floatArrayOf(0.74f, 0.36f, 0.01f, a)
+                SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.01f, 0.48f, 0.32f, a)
             }
         }
     }

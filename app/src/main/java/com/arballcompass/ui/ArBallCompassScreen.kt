@@ -39,6 +39,7 @@ import com.arballcompass.data.SettingsRepository
 import com.arballcompass.geo.CelestialMath
 import com.arballcompass.geo.GeoMath
 import com.arballcompass.geo.GpxKmlSerializer
+import com.arballcompass.geo.OpticalAlignmentMath
 import com.arballcompass.geo.StarCatalog
 import com.arballcompass.geo.WorldCitiesDatabase
 import com.arballcompass.gl.CityOverlayGlLayer
@@ -81,8 +82,9 @@ sealed interface ExternalLaunchCommand {
 }
 
 /**
- * Root screen of AR Ball Compass v1.2.0 uniting all 3D AR, astronomy, outdoor navigation,
- * camera control, GPX/KML, and sensor features.
+ * Root screen of AR Ball Compass v1.4.0 uniting 3D AR sphere, High Contrast mode,
+ * Sun/Moon Optical Calibration, Global Online Place Search, Aviation HUD Tape & Reticles,
+ * Course Lock Corridor, Pro Geo-Stamped AR Photos, and Instant QR Target Share.
  */
 @Composable
 fun ArBallCompassScreen(
@@ -114,6 +116,17 @@ fun ArBallCompassScreen(
     // Bearing Lock / Freeze & A-B Horizontal Angle Measurement
     var lockedBearingA by remember { mutableStateOf<Float?>(null) }
     var lockedBearingB by remember { mutableStateOf<Float?>(null) }
+
+    // Course Lock & ±10° Drift Corridor
+    var courseLockDisplayAzimuthDeg by remember { mutableStateOf<Float?>(null) }
+    var courseLockTrueAzimuthDeg by remember { mutableStateOf<Float?>(null) }
+    var lastCourseDriftHapticMs by remember { mutableLongStateOf(0L) }
+
+    // Sun / Moon Optical True-North Alignment overlay
+    var opticalAlignTarget by remember { mutableStateOf<OpticalAlignmentMath.CelestialTarget?>(null) }
+
+    // Instant QR Location Share dialog target
+    var qrShareTarget by remember { mutableStateOf<ShareableLocationTarget?>(null) }
 
     // Offline Backtrack / Breadcrumb Trail
     var isBacktrackRecording by remember { mutableStateOf(false) }
@@ -369,9 +382,10 @@ fun ArBallCompassScreen(
         latBucket,
         lonBucket,
         settings.showSunMoonPath,
+        opticalAlignTarget,
         celestialClockMinute
     ) {
-        if (!locationInfo.hasFix || !settings.showSunMoonPath) {
+        if (!locationInfo.hasFix || (!settings.showSunMoonPath && opticalAlignTarget == null)) {
             null
         } else {
             CelestialMath.computeSnapshot(
@@ -428,7 +442,8 @@ fun ArBallCompassScreen(
             distanceUnit = settings.distanceUnit,
             cityLanguage = settings.cityNameLanguage,
             zoomRatio = zoomRatio,
-            trailPoints = trailBearingPoints
+            trailPoints = trailBearingPoints,
+            highContrast = settings.highContrastMode
         )
         sphereRenderer.updateCelestial(
             snapshot = celestialSnapshot,
@@ -602,6 +617,26 @@ fun ArBallCompassScreen(
         lastLockedLabel = currentLabel
     }
 
+    // Course Lock drift evaluation + 3D corridor sync + throttled haptic drift alert
+    val courseDriftState = remember(courseLockDisplayAzimuthDeg, displayAzimuth) {
+        courseLockDisplayAzimuthDeg?.let { locked ->
+            OpticalAlignmentMath.evaluateCourseDrift(lockedCourseDeg = locked, currentAzimuthDeg = displayAzimuth)
+        }
+    }
+    LaunchedEffect(courseLockTrueAzimuthDeg, courseDriftState?.isOffCourse) {
+        sphereRenderer.updateCourseLock(
+            trueAzimuthDeg = courseLockTrueAzimuthDeg,
+            isOffCourse = courseDriftState?.isOffCourse == true
+        )
+        if (settings.hapticLockEnabled && courseDriftState?.isOffCourse == true) {
+            val now = System.currentTimeMillis()
+            if (now - lastCourseDriftHapticMs > 2800L) {
+                lastCourseDriftHapticMs = now
+                hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+        }
+    }
+
     val uiState = CompassUiState(
         displayAzimuthDeg = displayAzimuth,
         trueAzimuthDeg = trueAzimuth,
@@ -620,10 +655,23 @@ fun ArBallCompassScreen(
         lockedTarget = lockedTarget
     )
 
+    fun buildActivePhotoTargetLabel(): String? {
+        val priority = visibleCityMarkers.firstOrNull { it.kind == MarkerKind.TRACKED_CITY }
+            ?: visibleCityMarkers.firstOrNull { it.isTrackedTarget }
+            ?: visibleCityMarkers.minByOrNull { it.distanceKm }
+            ?: return null
+        val name = if (priority.kind == MarkerKind.QIBLA) "Qibla (Makkah)" else priority.city.name
+        val dist = GeoMath.formatDistance(priority.distanceKm, settings.distanceUnit)
+        val brg = GeoMath.formatHeading(priority.trueBearingDeg, settings.angleUnit)
+        val prefix = if (priority.isTrackedTarget) "TARGET" else "NEAR"
+        return "$prefix: $name • $dist ($brg)"
+    }
+
     fun captureArPhoto() {
-        statusMessage = "Capturing AR Snapshot..."
+        statusMessage = AppStrings.pick(settings.appLanguage, "Capturing AR Snapshot...", "جارٍ التقاط صورة AR...")
         val snapshotState = uiState
         val snapshotSettings = settings
+        val targetSummary = buildActivePhotoTargetLabel()
         sphereRenderer.requestFrameCapture { rawBitmap ->
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
@@ -631,18 +679,51 @@ fun ArBallCompassScreen(
                         context = context,
                         rawGlBitmap = rawBitmap,
                         uiState = snapshotState,
-                        settings = snapshotSettings
+                        settings = snapshotSettings,
+                        activeTargetLabel = targetSummary
                     )
                     rawBitmap.recycle()
                     saved
                 }
                 statusMessage = if (result.isSuccess) {
-                    "AR Photo saved to Gallery"
+                    AppStrings.pick(snapshotSettings.appLanguage, "AR Photo saved to Gallery", "تم حفظ صورة AR في المعرض")
                 } else {
-                    "Snapshot failed — please try again"
+                    AppStrings.pick(snapshotSettings.appLanguage, "Snapshot failed — please try again", "تعذّر حفظ الصورة — حاول مجدداً")
                 }
             }
         }
+    }
+
+    fun buildAlternateQrTargets(): List<ShareableLocationTarget> {
+        val list = mutableListOf<ShareableLocationTarget>()
+        if (locationInfo.hasFix) {
+            list.add(
+                ShareableLocationTarget(
+                    title = AppStrings.pick(settings.appLanguage, "My Current Location", "موقعي الحالي"),
+                    latitude = locationInfo.latitude,
+                    longitude = locationInfo.longitude
+                )
+            )
+        }
+        settings.trackedCities.forEach { c ->
+            list.add(
+                ShareableLocationTarget(
+                    title = c.displayName(settings.cityNameLanguage),
+                    latitude = c.latitude,
+                    longitude = c.longitude
+                )
+            )
+        }
+        settings.customWaypoints.forEach { wp ->
+            list.add(
+                ShareableLocationTarget(
+                    title = wp.name,
+                    latitude = wp.latitude,
+                    longitude = wp.longitude
+                )
+            )
+        }
+        return list
     }
 
     ArBallCompassTheme(
@@ -704,6 +785,12 @@ fun ArBallCompassScreen(
                 exposureIndex = exposureIndex,
                 lockedBearingA = lockedBearingA,
                 lockedBearingB = lockedBearingB,
+                courseLockDisplayAzimuthDeg = courseLockDisplayAzimuthDeg,
+                courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
+                courseDriftState = courseDriftState,
+                opticalAlignTarget = opticalAlignTarget,
+                rawTrueAzimuthDeg = rawTrueAzimuth,
+                rawPitchDeg = orientationSnapshot.pitchDeg,
                 isBacktrackRecording = isBacktrackRecording,
                 backtrackDistanceKm = backtrackDistanceKm,
                 cleanHudMode = cleanHudMode,
@@ -716,6 +803,93 @@ fun ArBallCompassScreen(
                         NorthMode.TRUE_NORTH
                     }
                     updateSettings(settings.copy(northMode = nextMode))
+                },
+                onToggleHighContrast = {
+                    val next = !settings.highContrastMode
+                    updateSettings(settings.copy(highContrastMode = next))
+                    statusMessage = if (next) {
+                        AppStrings.pick(settings.appLanguage, "High Contrast ON (Bold Lines & Fonts)", "تم تفعيل التباين العالي (خطوط ونصوص أوضح)")
+                    } else {
+                        AppStrings.pick(settings.appLanguage, "High Contrast OFF", "تم إيقاف التباين العالي")
+                    }
+                },
+                onToggleCourseLock = {
+                    if (courseLockDisplayAzimuthDeg == null) {
+                        courseLockDisplayAzimuthDeg = displayAzimuth
+                        courseLockTrueAzimuthDeg = trueAzimuth
+                        val hStr = GeoMath.formatHeading(displayAzimuth, settings.angleUnit)
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Course locked at $hStr (±10° corridor)",
+                            "تم قفل المسار على $hStr (ممر ±10°)"
+                        )
+                    } else {
+                        courseLockDisplayAzimuthDeg = null
+                        courseLockTrueAzimuthDeg = null
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Course Lock cleared", "تم إلغاء قفل المسار")
+                    }
+                },
+                onClearCourseLock = {
+                    courseLockDisplayAzimuthDeg = null
+                    courseLockTrueAzimuthDeg = null
+                },
+                onOpenQrShareCurrent = {
+                    if (locationInfo.hasFix) {
+                        qrShareTarget = ShareableLocationTarget(
+                            title = AppStrings.pick(settings.appLanguage, "My Current Location", "موقعي الحالي"),
+                            latitude = locationInfo.latitude,
+                            longitude = locationInfo.longitude
+                        )
+                    } else {
+                        val fallback = settings.trackedCities.firstOrNull()?.let {
+                            ShareableLocationTarget(it.displayName(settings.cityNameLanguage), it.latitude, it.longitude)
+                        } ?: settings.customWaypoints.firstOrNull()?.let {
+                            ShareableLocationTarget(it.name, it.latitude, it.longitude)
+                        }
+                        if (fallback != null) {
+                            qrShareTarget = fallback
+                        } else {
+                            statusMessage = AppStrings.pick(settings.appLanguage, "Waiting for GPS to share QR location", "بانتظار GPS لمشاركة موقعك عبر QR")
+                        }
+                    }
+                },
+                onShareMarkerQr = { marker ->
+                    val c = marker.city
+                    val title = if (marker.kind == MarkerKind.QIBLA) QiblaReference.shortLabel(settings.cityNameLanguage) else c.displayName(settings.cityNameLanguage)
+                    qrShareTarget = ShareableLocationTarget(
+                        title = title,
+                        latitude = c.latitude,
+                        longitude = c.longitude,
+                        bearingText = "${GeoMath.formatHeading(marker.trueBearingDeg, settings.angleUnit)} ${OrientationMath.azimuthToCardinal(marker.trueBearingDeg)}",
+                        distanceText = GeoMath.formatDistance(marker.distanceKm, settings.distanceUnit)
+                    )
+                },
+                onSelectOpticalAlignTarget = { target ->
+                    opticalAlignTarget = target
+                },
+                onApplyOpticalAlignment = { headingOffset, pitchOffset ->
+                    updateSettings(
+                        settings.copy(
+                            manualHeadingOffsetDeg = headingOffset,
+                            manualPitchOffsetDeg = pitchOffset
+                        )
+                    )
+                    if (settings.hapticLockEnabled) {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        String.format(Locale.US, "Aligned! Heading %+.1f°, Pitch %+.1f°", headingOffset, pitchOffset),
+                        String.format(Locale.US, "تمت المعايرة! الشمال %+.1f°، الأفق %+.1f°", headingOffset, pitchOffset)
+                    )
+                    opticalAlignTarget = null
+                },
+                onResetManualOffsets = {
+                    updateSettings(settings.copy(manualHeadingOffsetDeg = 0f, manualPitchOffsetDeg = 0f))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Calibration offsets reset", "تم تصفير إزاحة المعايرة")
+                },
+                onCloseOpticalAlignment = {
+                    opticalAlignTarget = null
                 },
                 onToggleArCamera = {
                     if (settings.arCameraEnabled) {
@@ -868,6 +1042,9 @@ fun ArBallCompassScreen(
                     detectedCameraFovDeg = detectedCameraFovDeg,
                     onSettingsChanged = { updateSettings(it) },
                     onOpenSaveWaypoint = { showSaveWaypointDialog = true },
+                    onOpenSunMoonAlignment = {
+                        opticalAlignTarget = OpticalAlignmentMath.CelestialTarget.SUN
+                    },
                     onExportGpx = {
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                         exportGpxLauncher.launch("ARBallCompass_$stamp.gpx")
@@ -901,7 +1078,21 @@ fun ArBallCompassScreen(
                     autoCloseOnHigh = calibrationOpenedAutomatically,
                     nightRed = nightRed,
                     appLang = settings.appLanguage,
+                    onOpenSunMoonAlignment = {
+                        opticalAlignTarget = OpticalAlignmentMath.CelestialTarget.SUN
+                    },
                     onDismiss = { showCalibrationDialog = false }
+                )
+            }
+
+            qrShareTarget?.let { target ->
+                QrShareDialog(
+                    initialTarget = target,
+                    alternateTargets = buildAlternateQrTargets(),
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage,
+                    onCopiedToast = { msg -> statusMessage = msg },
+                    onDismiss = { qrShareTarget = null }
                 )
             }
         }

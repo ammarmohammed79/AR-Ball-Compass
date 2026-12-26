@@ -105,12 +105,14 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights
-          - **Interactive Tap-on-AR Info Cards (#3)**: Tap any 3D city, mountain peak, landmark, airport, Qibla, or waypoint pill right on the camera to view distance, bearing, elevation, and coordinates — with instant **Track Red Line** and **Open in Google Maps** buttons.
-          - **Double-Tap Clean HUD Mode + Manual Calibration Offset (#4)**: Double-tap anywhere on the AR view to hide all buttons and telemetry for an unobstructed view, plus fine-tune **Heading & Horizon Pitch Offsets (\`±15°\`)** in Settings.
-          - **Historical Landmarks & International Airports Layer (#7)**: Explore 39+ curated Iraq, Middle East, and world landmarks (Babylon, Ziggurat of Ur, Malwiya Minaret, Chibayish Marshes, Erbil Citadel, Petra, Pyramids...) and major airports (\`BGW\`, \`NJF\`, \`EBL\`, \`BSR\`, \`DXB\`, \`DOH\`, \`IST\`...) with English & Arabic names.
-          - **Customizable Quick Dock (#9)**: Choose exactly which tools appear in the bottom quick dock right from Settings.
-          - **Smart Anti-Overlap Horizon Labels, Vivid Sun & Moon Ribbons & Full Outdoor Suite**: Zero-overlap compact pills, adjustable Sun & Moon path width, plain red tracked city line, Polaris & bright stars, Pinch-to-Zoom FOV sync, Offline Backtrack trail, GPX/KML, and Flat-Table Bubble Compass.
+          ### Highlights in v1.4.0
+          - **Increase Contrast Mode (Quick Dock & Settings)**: One-tap **Contrast** button right in the bottom Quick Dock boosts visibility of **all** 3D sphere lines, horizon rings, tracked red sight-lines, opaque bold city/landmark pills, and crisp extra-bold HUD fonts in bright sunlight.
+          - **Sun / Moon Optical True-North Alignment (#1)**: Aim the center reticle at the real Sun or Moon in the camera and tap **Align Now** to automatically compute astronomical heading & pitch offsets in high magnetic interference areas.
+          - **Global Online Place Search (#5)**: Search any village, district, street, or address worldwide via OpenStreetMap right inside Settings, and instantly **Track Red Line** or **Save Pin Offline**.
+          - **Aviation HUD Top Compass Tape & 4 Reticle Styles (#7)**: Optional scrolling top linear heading tape with target & course bugs, plus 4 selectable center aiming reticles (\`Classic\`, \`Crosshair\`, \`Target Ring\`, \`Minimal Dot\`).
+          - **Course Lock & \`±10°\` AR Drift Corridor (#8)**: Lock your course heading from the Quick Dock to project a 3D \`±10°\` guide corridor in AR with visual & haptic drift alerts when veering off course.
+          - **Pro Geo-Stamp on AR Photos (#9)**: Optional engineering-grade footer stamp on captured AR photos featuring a miniature compass rose, heading, altitude, coordinates, magnetic declination, date/time, and active target.
+          - **Instant QR Location & Target Share (#10)**: Generate a scannable QR code (\`geo:\` URI or Google Maps link) or formatted share card for your current location or any tapped/tracked city, landmark, airport, peak, or waypoint.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

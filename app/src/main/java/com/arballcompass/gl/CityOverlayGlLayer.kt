@@ -38,6 +38,7 @@ class CityOverlayGlLayer {
     private var pendingDistanceUnit: DistanceUnit = DistanceUnit.KILOMETERS
     private var pendingCityLanguage: CityNameLanguage = CityNameLanguage.ENGLISH
     private var pendingZoomRatio: Float = 1f
+    private var pendingHighContrast: Boolean = false
     private var pendingTrailPoints: List<TrailBearingPoint> = emptyList()
     private var isDirty: Boolean = false
 
@@ -84,7 +85,8 @@ class CityOverlayGlLayer {
         distanceUnit: DistanceUnit,
         cityLanguage: CityNameLanguage,
         zoomRatio: Float = 1f,
-        trailPoints: List<TrailBearingPoint> = emptyList()
+        trailPoints: List<TrailBearingPoint> = emptyList(),
+        highContrast: Boolean = false
     ) {
         val clampedZoom = zoomRatio.coerceIn(1f, 4f)
         synchronized(lock) {
@@ -92,12 +94,14 @@ class CityOverlayGlLayer {
                 pendingDistanceUnit == distanceUnit &&
                 pendingCityLanguage == cityLanguage &&
                 kotlin.math.abs(pendingZoomRatio - clampedZoom) < 0.05f &&
+                pendingHighContrast == highContrast &&
                 pendingTrailPoints == trailPoints
             ) return
             pendingMarkers = markers.take(MAX_SLOTS)
             pendingDistanceUnit = distanceUnit
             pendingCityLanguage = cityLanguage
             pendingZoomRatio = clampedZoom
+            pendingHighContrast = highContrast
             pendingTrailPoints = trailPoints
             isDirty = true
         }
@@ -108,6 +112,7 @@ class CityOverlayGlLayer {
         val unit: DistanceUnit
         val cityLang: CityNameLanguage
         val zoom: Float
+        val highContrast: Boolean
         val trail: List<TrailBearingPoint>
         synchronized(lock) {
             if (!isDirty) return
@@ -115,6 +120,7 @@ class CityOverlayGlLayer {
             unit = pendingDistanceUnit
             cityLang = pendingCityLanguage
             zoom = pendingZoomRatio
+            highContrast = pendingHighContrast
             trail = pendingTrailPoints
             isDirty = false
         }
@@ -149,16 +155,18 @@ class CityOverlayGlLayer {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3.2f
+            strokeWidth = if (highContrast) 4.8f else 3.2f
         }
         val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 25f
+            textSize = if (highContrast) 27f else 25f
+            isFakeBoldText = highContrast
         }
         val distPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 21f
+            textSize = if (highContrast) 23f else 21f
+            isFakeBoldText = highContrast
         }
 
         markers.forEachIndexed { index, marker ->
@@ -230,6 +238,10 @@ class CityOverlayGlLayer {
                 }
             }
 
+            if (highContrast) {
+                bgPaint.color = Color.WHITE
+                namePaint.color = Color.BLACK
+            }
             val rawName = when (marker.kind) {
                 MarkerKind.QIBLA -> QiblaReference.shortLabel(cityLang)
                 MarkerKind.BACKTRACK_START -> if (cityLang == CityNameLanguage.ARABIC) "البداية" else "START"
@@ -450,7 +462,8 @@ class CityOverlayGlLayer {
         trueNorthMvpMatrix: FloatArray,
         opacity: Float,
         isLiveCamera: Boolean,
-        nightVisionRed: Boolean
+        nightVisionRed: Boolean,
+        highContrast: Boolean = false
     ) {
         if (horizonStemsVertexCount == 0 &&
             trackedCityLinesVertexCount == 0 &&
@@ -460,26 +473,39 @@ class CityOverlayGlLayer {
             targetBeaconsVertexCount == 0
         ) return
 
+        val effOpacity = if (highContrast) 1.0f else opacity
+
         GLES30.glUseProgram(lineProgram)
         GLES30.glUniformMatrix4fv(mvpHandle, 1, false, trueNorthMvpMatrix, 0)
 
         horizonStemsBuffer?.let { buf ->
             if (horizonStemsVertexCount > 0) {
-                GLES30.glLineWidth(2.0f)
+                if (highContrast && !nightVisionRed) {
+                    GLES30.glLineWidth(4.4f)
+                    GLES30.glUniform4f(colorHandle, 0.0f, 0.0f, 0.0f, 0.72f)
+                    drawVertexLines(buf, horizonStemsVertexCount)
+                }
+                GLES30.glLineWidth(if (highContrast) 3.0f else 2.0f)
                 when {
-                    nightVisionRed -> GLES30.glUniform4f(colorHandle, 0.85f, 0.14f, 0.14f, (0.78f * opacity).coerceIn(0f, 1f))
-                    isLiveCamera -> GLES30.glUniform4f(colorHandle, 0.72f, 0.92f, 1.0f, (0.82f * opacity).coerceIn(0f, 1f))
-                    else -> GLES30.glUniform4f(colorHandle, 0.01f, 0.52f, 0.78f, (0.82f * opacity).coerceIn(0f, 1f))
+                    nightVisionRed -> GLES30.glUniform4f(colorHandle, 0.92f, 0.16f, 0.16f, (0.86f * effOpacity).coerceIn(0f, 1f))
+                    highContrast && isLiveCamera -> GLES30.glUniform4f(colorHandle, 0.92f, 0.98f, 1.0f, 1.0f)
+                    isLiveCamera -> GLES30.glUniform4f(colorHandle, 0.72f, 0.92f, 1.0f, (0.82f * effOpacity).coerceIn(0f, 1f))
+                    else -> GLES30.glUniform4f(colorHandle, 0.01f, 0.45f, 0.74f, (0.90f * effOpacity).coerceIn(0f, 1f))
                 }
                 drawVertexLines(buf, horizonStemsVertexCount)
             }
         }
 
-        // Plain normal straight red line for tracked cities (no custom thickness)
+        // Plain normal straight red line for tracked cities (no custom thickness; crisp contrast boost when High Contrast is active)
         trackedCityLinesBuffer?.let { buf ->
             if (trackedCityLinesVertexCount > 0) {
-                GLES30.glLineWidth(3.2f)
-                GLES30.glUniform4f(colorHandle, 0.96f, 0.18f, 0.36f, (0.96f * opacity).coerceIn(0f, 1f))
+                if (highContrast && !nightVisionRed) {
+                    GLES30.glLineWidth(6.0f)
+                    GLES30.glUniform4f(colorHandle, 0.0f, 0.0f, 0.0f, 0.75f)
+                    drawVertexLines(buf, trackedCityLinesVertexCount)
+                }
+                GLES30.glLineWidth(if (highContrast) 4.4f else 3.2f)
+                GLES30.glUniform4f(colorHandle, 0.99f, 0.14f, 0.30f, (if (highContrast) 1.0f else 0.96f * effOpacity).coerceIn(0f, 1f))
                 drawVertexLines(buf, trackedCityLinesVertexCount)
             }
         }
@@ -487,9 +513,9 @@ class CityOverlayGlLayer {
         qiblaRibbonBuffer?.let { buf ->
             if (qiblaRibbonVertexCount > 0) {
                 if (nightVisionRed) {
-                    GLES30.glUniform4f(colorHandle, 0.98f, 0.25f, 0.20f, (0.96f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 0.98f, 0.25f, 0.20f, (0.98f * effOpacity).coerceIn(0f, 1f))
                 } else {
-                    GLES30.glUniform4f(colorHandle, 0.06f, 0.86f, 0.56f, (0.96f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 0.04f, 0.92f, 0.58f, (if (highContrast) 1.0f else 0.96f * effOpacity).coerceIn(0f, 1f))
                 }
                 drawVertexTriangles(buf, qiblaRibbonVertexCount)
             }
@@ -498,9 +524,9 @@ class CityOverlayGlLayer {
         waypointRibbonBuffer?.let { buf ->
             if (waypointRibbonVertexCount > 0) {
                 if (nightVisionRed) {
-                    GLES30.glUniform4f(colorHandle, 0.95f, 0.20f, 0.20f, (0.95f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 0.95f, 0.20f, 0.20f, (0.98f * effOpacity).coerceIn(0f, 1f))
                 } else {
-                    GLES30.glUniform4f(colorHandle, 0.44f, 0.40f, 0.98f, (0.95f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 0.44f, 0.40f, 1.0f, (if (highContrast) 1.0f else 0.95f * effOpacity).coerceIn(0f, 1f))
                 }
                 drawVertexTriangles(buf, waypointRibbonVertexCount)
             }
@@ -509,9 +535,9 @@ class CityOverlayGlLayer {
         backtrackRibbonBuffer?.let { buf ->
             if (backtrackRibbonVertexCount > 0) {
                 if (nightVisionRed) {
-                    GLES30.glUniform4f(colorHandle, 0.96f, 0.32f, 0.18f, (0.94f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 0.96f, 0.32f, 0.18f, (0.98f * effOpacity).coerceIn(0f, 1f))
                 } else {
-                    GLES30.glUniform4f(colorHandle, 0.98f, 0.68f, 0.12f, (0.94f * opacity).coerceIn(0f, 1f))
+                    GLES30.glUniform4f(colorHandle, 1.0f, 0.72f, 0.08f, (if (highContrast) 1.0f else 0.94f * effOpacity).coerceIn(0f, 1f))
                 }
                 drawVertexTriangles(buf, backtrackRibbonVertexCount)
             }
@@ -519,8 +545,13 @@ class CityOverlayGlLayer {
 
         targetBeaconsBuffer?.let { buf ->
             if (targetBeaconsVertexCount > 0) {
-                GLES30.glLineWidth(3.0f)
-                GLES30.glUniform4f(colorHandle, 0.98f, 0.22f, 0.36f, (0.94f * opacity).coerceIn(0f, 1f))
+                if (highContrast && !nightVisionRed) {
+                    GLES30.glLineWidth(5.4f)
+                    GLES30.glUniform4f(colorHandle, 0.0f, 0.0f, 0.0f, 0.72f)
+                    drawVertexLines(buf, targetBeaconsVertexCount)
+                }
+                GLES30.glLineWidth(if (highContrast) 4.0f else 3.0f)
+                GLES30.glUniform4f(colorHandle, 1.0f, 0.20f, 0.34f, (if (highContrast) 1.0f else 0.94f * effOpacity).coerceIn(0f, 1f))
                 drawVertexLines(buf, targetBeaconsVertexCount)
             }
         }
@@ -532,7 +563,8 @@ class CityOverlayGlLayer {
         textureHandle: Int,
         alphaHandle: Int,
         trueNorthMvpMatrix: FloatArray,
-        opacity: Float
+        opacity: Float,
+        highContrast: Boolean = false
     ) {
         val buf = labelsBuffer ?: return
         if (labelsVertexCount == 0 || textureId == 0) return
@@ -542,7 +574,7 @@ class CityOverlayGlLayer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
         GLES30.glUniform1i(textureHandle, 0)
-        GLES30.glUniform1f(alphaHandle, opacity.coerceIn(0.80f, 1.0f))
+        GLES30.glUniform1f(alphaHandle, if (highContrast) 1.0f else opacity.coerceIn(0.80f, 1.0f))
 
         val stride = 5 * 4
         GLES30.glEnableVertexAttribArray(0)

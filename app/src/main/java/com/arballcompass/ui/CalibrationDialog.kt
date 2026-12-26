@@ -61,6 +61,7 @@ fun CalibrationDialog(
     autoCloseOnHigh: Boolean = false,
     nightRed: Boolean = false,
     appLang: AppLanguage = AppLanguage.ENGLISH,
+    onOpenSunMoonAlignment: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -200,6 +201,22 @@ fun CalibrationDialog(
                 )
             }
         },
+        dismissButton = if (onOpenSunMoonAlignment != null) {
+            {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenSunMoonAlignment()
+                    }
+                ) {
+                    Text(
+                        text = AppStrings.pick(appLang, "Align w/ Sun/Moon", "معايرة بالشمس/القمر"),
+                        color = WarnAmber,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else null,
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(

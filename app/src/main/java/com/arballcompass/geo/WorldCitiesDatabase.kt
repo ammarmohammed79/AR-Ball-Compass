@@ -414,13 +414,13 @@ object WorldCitiesDatabase {
             it.name.lowercase(Locale.US).startsWith(lower) || it.arabicName.startsWith(cleaned)
         }?.let { return it }
 
-        // Fallback to Android Geocoder for any smaller town or city worldwide
-        return runCatching {
-            if (!Geocoder.isPresent()) return null
-            val hasArabic = cleaned.any { it in '\u0600'..'\u06FF' }
+        // Fallback to Android Geocoder, then OpenStreetMap Nominatim for any village/street worldwide
+        val hasArabic = cleaned.any { it in '\u0600'..'\u06FF' }
+        val geocoded = runCatching {
+            if (!Geocoder.isPresent()) return@runCatching null
             val geocoder = Geocoder(context, if (hasArabic) Locale("ar") else Locale.ENGLISH)
             val results = geocoder.getFromLocationName(cleaned, 1)
-            val addr = results?.firstOrNull() ?: return null
+            val addr = results?.firstOrNull() ?: return@runCatching null
             val resolvedName = addr.locality
                 ?: addr.adminArea
                 ?: addr.featureName
@@ -433,5 +433,13 @@ object WorldCitiesDatabase {
                 arabicName = if (hasArabic) resolvedName else ""
             )
         }.getOrNull()
+
+        if (geocoded != null) return geocoded
+
+        val langPref = if (hasArabic) com.arballcompass.model.CityNameLanguage.ARABIC else com.arballcompass.model.CityNameLanguage.ENGLISH
+        return OnlinePlaceSearch.searchOnline(cleaned, preferredLanguage = langPref, limit = 1)
+            .getOrNull()
+            ?.firstOrNull()
+            ?.toCityLocation()
     }
 }

@@ -223,6 +223,7 @@ fun MiniPolarRadar(
     markers: List<ResolvedCityMarker>,
     horizonRangeKm: Float,
     zoomRatio: Float = 1f,
+    courseLockTrueAzimuthDeg: Float? = null,
     nightRed: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -258,6 +259,21 @@ fun MiniPolarRadar(
                 close()
             }
             drawPath(path = conePath, color = coneColor)
+
+            // Locked Course ray if active
+            if (courseLockTrueAzimuthDeg != null) {
+                val courseDelta = GeoMath.signedAzimuthDiffDeg(cameraTrueAzimuthDeg, courseLockTrueAzimuthDeg)
+                val courseRad = Math.toRadians(courseDelta.toDouble())
+                val ex = cx + (maxR * sin(courseRad)).toFloat()
+                val ey = cy - (maxR * cos(courseRad)).toFloat()
+                val cColor = when {
+                    nightRed -> NightRedInk
+                    abs(courseDelta) > 10f -> Color(0xFFF59E0B)
+                    else -> Color(0xFF10B981)
+                }
+                drawLine(color = cColor, start = Offset(cx, cy), end = Offset(ex, ey), strokeWidth = 2.dp.toPx())
+                drawCircle(color = cColor, radius = 3.dp.toPx(), center = Offset(ex, ey))
+            }
 
             val northDeltaRad = Math.toRadians(GeoMath.signedAzimuthDiffDeg(cameraTrueAzimuthDeg, 0f).toDouble())
             val nx = cx + (maxR * sin(northDeltaRad)).toFloat()
@@ -836,6 +852,7 @@ fun TappedMarkerInfoCard(
     nightRed: Boolean,
     onToggleTrackRedLine: () -> Unit,
     onOpenInMaps: () -> Unit,
+    onShareQr: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1015,6 +1032,24 @@ fun TappedMarkerInfoCard(
                     color = accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft)
+                    .border(1.dp, border, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onShareQr)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "QR",
+                    color = ink,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }

@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arballcompass.geo.GeoMath
+import com.arballcompass.geo.OnlinePlaceSearch
 import com.arballcompass.geo.WorldCitiesDatabase
 import com.arballcompass.model.AltitudeUnit
 import com.arballcompass.model.AngleUnit
@@ -73,10 +74,12 @@ import com.arballcompass.model.CityLocation
 import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CoordinateFormat
+import com.arballcompass.model.CustomWaypoint
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.LocationInfo
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.PathThickness
+import com.arballcompass.model.ReticleStyle
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
@@ -95,13 +98,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
- * Full-featured Settings bottom sheet supporting Light/White & Night-Vision Red modes,
- * English & Arabic city names, optional Arabic UI language, True 3D Peak Elevation,
- * Polaris & Stars, GPX/KML Waypoint Import & Export, 30 FPS Eco Mode, Flat-Table Compass,
- * Nautical Miles & NATO Mils, and all AR Sphere parameters.
+ * Full-featured Settings bottom sheet supporting Light/White, High Contrast & Night-Vision Red modes,
+ * English & Arabic city names, online global place search (OpenStreetMap), Aviation HUD Tape & Reticles,
+ * Sun/Moon Optical Calibration, Pro Photo Geo-Stamp, Quick Dock customization, and all AR Sphere parameters.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +115,7 @@ fun SettingsSheet(
     detectedCameraFovDeg: Float?,
     onSettingsChanged: (CompassSettings) -> Unit,
     onOpenSaveWaypoint: () -> Unit,
+    onOpenSunMoonAlignment: () -> Unit,
     onExportGpx: () -> Unit,
     onImportGpxKml: () -> Unit,
     onDismiss: () -> Unit
@@ -132,12 +136,41 @@ fun SettingsSheet(
     var cityQuery by remember { mutableStateOf("") }
     var isResolvingCity by remember { mutableStateOf(false) }
     var cityError by remember { mutableStateOf<String?>(null) }
+    var isSearchingOnline by remember { mutableStateOf(false) }
+    var onlineResults by remember { mutableStateOf<List<OnlinePlaceSearch.OnlinePlaceResult>>(emptyList()) }
+    var onlineSearchError by remember { mutableStateOf<String?>(null) }
 
     val offlineSuggestions = remember(cityQuery, settings.trackedCities) {
         val trackedNames = settings.trackedCities.map { it.name.lowercase(Locale.US) }.toSet()
         val lastToken = cityQuery.substringAfterLast(",").trim()
         WorldCitiesDatabase.searchOffline(lastToken, limit = 6)
             .filter { it.name.lowercase(Locale.US) !in trackedNames }
+    }
+
+    fun searchOnlinePlaces() {
+        val q = cityQuery.trim()
+        if (q.length < 2 || isSearchingOnline) return
+        isSearchingOnline = true
+        onlineSearchError = null
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                OnlinePlaceSearch.searchOnline(
+                    query = q,
+                    preferredLanguage = settings.cityNameLanguage,
+                    limit = 6
+                )
+            }
+            res.onSuccess { list ->
+                onlineResults = list
+                if (list.isEmpty()) {
+                    onlineSearchError = AppStrings.pick(appLang, "No online results found for \"$q\"", "لم يتم العثور على نتائج أونلاين لـ \"$q\"")
+                }
+            }.onFailure {
+                onlineResults = emptyList()
+                onlineSearchError = AppStrings.pick(appLang, "Online search unavailable — check internet connection", "تعذّر البحث أونلاين — تحقق من الاتصال بالإنترنت")
+            }
+            isSearchingOnline = false
+        }
     }
 
     fun addCitiesFromInput() {
@@ -165,6 +198,7 @@ fun SettingsSheet(
                 }
                 onSettingsChanged(settings.copy(trackedCities = merged))
                 cityQuery = ""
+                onlineResults = emptyList()
             }
             cityError = if (notFound.isNotEmpty()) "Could not find: ${notFound.joinToString(", ")}" else null
             isResolvingCity = false
@@ -178,6 +212,19 @@ fun SettingsSheet(
         }
         cityQuery = ""
         cityError = null
+        onlineResults = emptyList()
+    }
+
+    fun saveOnlinePlaceAsWaypoint(place: OnlinePlaceSearch.OnlinePlaceResult) {
+        val wp = CustomWaypoint(
+            id = UUID.randomUUID().toString(),
+            name = place.name,
+            latitude = place.latitude,
+            longitude = place.longitude
+        )
+        onSettingsChanged(settings.copy(customWaypoints = settings.customWaypoints + wp))
+        onlineResults = emptyList()
+        cityQuery = ""
     }
 
     ModalBottomSheet(
@@ -203,7 +250,7 @@ fun SettingsSheet(
             ) {
                 Column {
                     Text(
-                        text = AppStrings.pick(appLang, "Compass Settings • v1.3.0", "إعدادات البوصلة • v1.3.0"),
+                        text = AppStrings.pick(appLang, "Compass Settings • v1.4.0", "إعدادات البوصلة • v1.4.0"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
@@ -457,6 +504,97 @@ fun SettingsSheet(
                         Icon(Icons.Rounded.Add, contentDescription = "Add City", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(AppStrings.pick(appLang, "Add", "إضافة"), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = { searchOnlinePlaces() },
+                enabled = cityQuery.trim().length >= 2 && !isSearchingOnline,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isSearchingOnline) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(AppStrings.pick(appLang, "Searching worldwide...", "جارٍ البحث عالمياً..."), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        AppStrings.pick(appLang, "Search Online (Any Village, Street or Place)", "بحث عالمي أونلاين (أي قرية أو شارع أو مكان)"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (onlineSearchError != null) {
+                Text(onlineSearchError!!, color = NorthRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+
+            if (onlineResults.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onlineResults.forEach { result ->
+                        val distLabel = if (location.hasFix) {
+                            val d = GeoMath.distanceKm(location.latitude, location.longitude, result.latitude, result.longitude)
+                            val b = GeoMath.initialBearingDeg(location.latitude, location.longitude, result.latitude, result.longitude)
+                            "${GeoMath.formatHeading(b, settings.angleUnit)} • ${GeoMath.formatDistance(d, settings.distanceUnit)}"
+                        } else {
+                            String.format(Locale.US, "%.4f°, %.4f°", result.latitude, result.longitude)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cardSoft)
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(result.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${result.subtitle}  •  $distLabel",
+                                color = inkSub,
+                                fontSize = 11.sp,
+                                maxLines = 2
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFFE11D48))
+                                        .clickable { addCityDirect(result.toCityLocation()) }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        AppStrings.pick(appLang, "Track Red Line", "تتبع بخط أحمر"),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .border(1.dp, accent, RoundedCornerShape(8.dp))
+                                        .clickable { saveOnlinePlaceAsWaypoint(result) }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        AppStrings.pick(appLang, "Save Pin Offline", "حفظ كنقطة محلية"),
+                                        color = accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -752,10 +890,52 @@ fun SettingsSheet(
                 onCheckedChange = { onSettingsChanged(settings.copy(showClinometer = it)) }
             )
 
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Aviation Top Compass Tape", "شريط البوصلة العلوي للطيران"),
+                subtitle = AppStrings.pick(appLang, "Scrolling linear heading tape with target & course bugs", "شريط تدريج أفقي علوي مع مؤشرات الأهداف والمسار"),
+                checked = settings.showAviationTape,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showAviationTape = it)) }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "Center Aiming Reticle Style", "شكل نقطة التصويب المركزية"),
+                options = ReticleStyle.entries.map {
+                    if (appLang == AppLanguage.ARABIC) it.arabicName else it.displayName
+                },
+                selectedIndex = ReticleStyle.entries.indexOf(settings.reticleStyle),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(reticleStyle = ReticleStyle.entries[idx]))
+                }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Pro Geo-Stamp on AR Photos", "ختم جغرافي احترافي على الصور"),
+                subtitle = AppStrings.pick(appLang, "Stamp compass rose, coords, altitude, date & target bar on photos", "إضافة شريط احترافي بالإحداثيات والاتجاه والارتفاع والهدف أسفل الصورة"),
+                checked = settings.proPhotoGeoStamp,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(proPhotoGeoStamp = it)) }
+            )
+
             HorizontalDivider(color = dividerColor)
 
             // SECTION 6: Visual Mode, Language & Performance
             SettingsSectionHeader(AppStrings.pick(appLang, "APPEARANCE, LANGUAGE & BATTERY", "المظهر واللغة وتوفير البطارية"), inkSub)
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Increase Contrast (Bold Lines & Text)", "زيادة التباين (وضوح الخطوط والنصوص)"),
+                subtitle = AppStrings.pick(appLang, "Boosts visibility of all sphere lines, pills & HUD fonts in bright sun (also in Quick Dock)", "يجعل جميع الخطوط والنصوص أكثر وضوحاً تحت الشمس (متاح أيضاً في الشريط السفلي)"),
+                checked = settings.highContrastMode,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(highContrastMode = it)) }
+            )
 
             SegmentedOptionRow(
                 label = AppStrings.pick(appLang, "App Interface Language", "لغة واجهة التطبيق"),
@@ -913,14 +1093,14 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 7B: Manual Calibration Offset (±15°)
+            // SECTION 7B: Optical Sun/Moon Alignment & Manual Calibration Offset
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SettingsSectionHeader(
-                    AppStrings.pick(appLang, "MANUAL CALIBRATION OFFSET", "تصحيح الانحراف اليدوي"),
+                    AppStrings.pick(appLang, "OPTICAL & MANUAL CALIBRATION", "المعايرة البصرية واليدوية"),
                     inkSub
                 )
                 if (settings.manualHeadingOffsetDeg != 0f || settings.manualPitchOffsetDeg != 0f) {
@@ -941,14 +1121,31 @@ fun SettingsSheet(
                 }
             }
 
+            OutlinedButton(
+                onClick = {
+                    onDismiss()
+                    onOpenSunMoonAlignment()
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = AppStrings.pick(appLang, "Align True North with Sun / Moon in Camera", "معايرة الشمال الحقيقي بالشمس أو القمر في الكاميرا"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             SettingsSliderRow(
                 title = AppStrings.pick(appLang, "Heading Offset (North Trim)", "تصحيح زاوية الشمال"),
                 valueLabel = String.format(Locale.US, "%+.1f°", settings.manualHeadingOffsetDeg),
-                value = settings.manualHeadingOffsetDeg.coerceIn(-15f, 15f),
-                valueRange = -15f..15f,
+                value = settings.manualHeadingOffsetDeg.coerceIn(-45f, 45f),
+                valueRange = -45f..45f,
                 ink = ink,
                 onValueChange = { raw ->
-                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-15f, 15f)
+                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-60f, 60f)
                     onSettingsChanged(settings.copy(manualHeadingOffsetDeg = snapped))
                 }
             )
@@ -956,11 +1153,11 @@ fun SettingsSheet(
             SettingsSliderRow(
                 title = AppStrings.pick(appLang, "Horizon Pitch Offset", "تصحيح ميل الأفق"),
                 valueLabel = String.format(Locale.US, "%+.1f°", settings.manualPitchOffsetDeg),
-                value = settings.manualPitchOffsetDeg.coerceIn(-15f, 15f),
-                valueRange = -15f..15f,
+                value = settings.manualPitchOffsetDeg.coerceIn(-25f, 25f),
+                valueRange = -25f..25f,
                 ink = ink,
                 onValueChange = { raw ->
-                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-15f, 15f)
+                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-25f, 25f)
                     onSettingsChanged(settings.copy(manualPitchOffsetDeg = snapped))
                 }
             )
