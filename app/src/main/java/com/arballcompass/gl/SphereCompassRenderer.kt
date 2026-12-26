@@ -129,10 +129,9 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         distanceUnit: DistanceUnit,
         cityLanguage: CityNameLanguage,
         zoomRatio: Float,
-        trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList(),
-        thicknessScale: Float = 1f
+        trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList()
     ) {
-        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints, thicknessScale)
+        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints)
     }
 
     fun updateCelestial(

@@ -420,8 +420,7 @@ fun ArBallCompassScreen(
             distanceUnit = settings.distanceUnit,
             cityLanguage = settings.cityNameLanguage,
             zoomRatio = zoomRatio,
-            trailPoints = trailBearingPoints,
-            thicknessScale = settings.pathThickness.widthScale
+            trailPoints = trailBearingPoints
         )
         sphereRenderer.updateCelestial(
             snapshot = celestialSnapshot,
@@ -750,8 +749,8 @@ fun ArBallCompassScreen(
                     updateSettings(settings.copy(pathThickness = next))
                     statusMessage = AppStrings.pick(
                         settings.appLanguage,
-                        "Line width: ${next.displayName}",
-                        "سُمك الخط: ${next.arabicName}"
+                        "Sun & Moon path: ${next.displayName}",
+                        "سُمك مسار الشمس والقمر: ${next.arabicName}"
                     )
                 },
                 onToggleClinometer = {
