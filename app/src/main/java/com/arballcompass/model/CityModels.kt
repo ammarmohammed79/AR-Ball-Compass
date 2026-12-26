@@ -3,10 +3,19 @@ package com.arballcompass.model
 enum class MarkerKind {
     HORIZON_CITY,
     HORIZON_PEAK,
+    HORIZON_LANDMARK,
+    HORIZON_AIRPORT,
     TRACKED_CITY,
     QIBLA,
     CUSTOM_WAYPOINT,
     BACKTRACK_START
+}
+
+enum class PlaceCategory {
+    CITY,
+    PEAK,
+    LANDMARK,
+    AIRPORT
 }
 
 enum class CityNameLanguage(val displayName: String, val nativeLabel: String) {
@@ -21,7 +30,8 @@ data class CityLocation(
     val longitude: Double,
     val elevationMeters: Int? = null,
     val isPeak: Boolean = false,
-    val arabicName: String = ""
+    val arabicName: String = "",
+    val category: PlaceCategory = if (isPeak) PlaceCategory.PEAK else PlaceCategory.CITY
 ) {
     fun displayName(language: CityNameLanguage): String {
         return if (language == CityNameLanguage.ARABIC && arabicName.isNotBlank()) {
@@ -77,7 +87,8 @@ object QiblaReference {
         country = "Makkah",
         latitude = KAABA_LATITUDE,
         longitude = KAABA_LONGITUDE,
-        arabicName = "القبلة (الكعبة)"
+        arabicName = "القبلة (الكعبة)",
+        category = PlaceCategory.LANDMARK
     )
 
     fun shortLabel(language: CityNameLanguage): String =

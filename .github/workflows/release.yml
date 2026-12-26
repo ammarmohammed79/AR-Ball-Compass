@@ -106,15 +106,11 @@ jobs:
           Augmented Reality 3D Spherical Compass for Android.
 
           ### Highlights
-          - **Smart Anti-Overlap City & Peak Labels (English / العربية)**: Tightly content-fitted pills + strict 2D angular decluttering eliminate overlapping labels in dense horizons, with selectable **English or Arabic** names for all cities & mountain peaks.
-          - **Unified Top-Left Telemetry Stack**: Elevation/Roll, Altitude, GPS coordinates, and Declination now stack cleanly below the top-left compass heading with uniform backgroundless typography (both live HUD and AR photo stamps).
-          - **Vivid Sun & Moon 3D Ribbon Paths + Adjustable Width**: Choose **Thin / Medium / Bold** width for the 24h Sun & Moon paths (while tracked Target Cities use a clean, plain red straight sight-line), plus hourly markers, Sunrise/Sunset horizon badges, and live Golden Hour countdown.
-          - **High-Contrast 1.0x Zoom Lens Badge**: Fixed zoom lens icon contrast at \`1.0x\` on light pills for clear readability over live camera backgrounds.
-          - **True 3D Peak Elevation & Polaris / Bright Stars**: Calculates physical elevation angles for tall summits (with Earth curvature/refraction) and overlays **Polaris (North Star)** + 25+ bright stars & constellations.
-          - **Pinch-to-Zoom (\`1x–4x\`) + Optical FOV Sync, Torch & EV Slider**: Zoom into distant landmarks while keeping 3D AR overlays locked in alignment, plus quick flashlight and camera exposure control.
-          - **Offline Backtrack Trail, Share-to-Compass & GPX/KML**: Record breadcrumb return trails offline, share Google Maps/WhatsApp/\`geo:\` links straight to the compass, and import/export waypoints via GPX & KML.
-          - **Flat-Table Compass + 2-Axis Bubble Level, Bearing Lock (\`A↔B\`), 30 FPS Eco Mode & Digital Sky**: Auto-switches to flat circular dial when laid flat, measures horizontal angle between two bearings, and saves battery on long hikes.
-          - **Advanced Units, App Shortcuts, Quick Settings Tile & Bilingual UI**: Supports Nautical Miles (\`NM\`), NATO Mils (\`6400\`), long-press shortcuts (Qibla / Pin / Night Red), notification shade Quick Tile, and optional Arabic/English UI toggle.
+          - **Interactive Tap-on-AR Info Cards (#3)**: Tap any 3D city, mountain peak, landmark, airport, Qibla, or waypoint pill right on the camera to view distance, bearing, elevation, and coordinates — with instant **Track Red Line** and **Open in Google Maps** buttons.
+          - **Double-Tap Clean HUD Mode + Manual Calibration Offset (#4)**: Double-tap anywhere on the AR view to hide all buttons and telemetry for an unobstructed view, plus fine-tune **Heading & Horizon Pitch Offsets (\`±15°\`)** in Settings.
+          - **Historical Landmarks & International Airports Layer (#7)**: Explore 39+ curated Iraq, Middle East, and world landmarks (Babylon, Ziggurat of Ur, Malwiya Minaret, Chibayish Marshes, Erbil Citadel, Petra, Pyramids...) and major airports (\`BGW\`, \`NJF\`, \`EBL\`, \`BSR\`, \`DXB\`, \`DOH\`, \`IST\`...) with English & Arabic names.
+          - **Customizable Quick Dock (#9)**: Choose exactly which tools appear in the bottom quick dock right from Settings.
+          - **Smart Anti-Overlap Horizon Labels, Vivid Sun & Moon Ribbons & Full Outdoor Suite**: Zero-overlap compact pills, adjustable Sun & Moon path width, plain red tracked city line, Polaris & bright stars, Pinch-to-Zoom FOV sync, Offline Backtrack trail, GPX/KML, and Flat-Table Bubble Compass.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

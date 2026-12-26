@@ -110,6 +110,8 @@ fun CompassHudOverlay(
     lockedBearingB: Float?,
     isBacktrackRecording: Boolean,
     backtrackDistanceKm: Double,
+    cleanHudMode: Boolean,
+    tappedMarker: ResolvedCityMarker?,
     statusMessage: String?,
     onToggleNorthMode: () -> Unit,
     onToggleArCamera: () -> Unit,
@@ -126,6 +128,10 @@ fun CompassHudOverlay(
     onToggleClinometer: () -> Unit,
     onOpenSaveWaypoint: () -> Unit,
     onCaptureArPhoto: () -> Unit,
+    onToggleTrackMarker: (ResolvedCityMarker) -> Unit,
+    onOpenMarkerInMaps: (ResolvedCityMarker) -> Unit,
+    onDismissTappedMarker: () -> Unit,
+    onExitCleanHud: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCalibration: () -> Unit,
     onRequestPermissions: () -> Unit,
@@ -153,6 +159,50 @@ fun CompassHudOverlay(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        if (cleanHudMode) {
+            // Clean HUD Cinema Mode: hide all buttons & telemetry for an unobstructed AR view
+            if (tappedMarker != null) {
+                val isTracked = settings.trackedCities.any {
+                    it.name.equals(tappedMarker.city.name, ignoreCase = true)
+                }
+                TappedMarkerInfoCard(
+                    marker = tappedMarker,
+                    distanceUnit = settings.distanceUnit,
+                    angleUnit = settings.angleUnit,
+                    cityNameLanguage = settings.cityNameLanguage,
+                    appLang = appLang,
+                    isCurrentlyTracked = isTracked,
+                    nightRed = nightRed,
+                    onToggleTrackRedLine = { onToggleTrackMarker(tappedMarker) },
+                    onOpenInMaps = { onOpenMarkerInMaps(tappedMarker) },
+                    onDismiss = onDismissTappedMarker,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 56.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (nightRed) NightRedPill.copy(alpha = 0.72f) else LightSurfacePill.copy(alpha = 0.72f))
+                    .border(1.dp, if (nightRed) NightRedBorder else LightBorderSubtle, RoundedCornerShape(50))
+                    .clickable(onClick = onExitCleanHud)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = AppStrings.pick(appLang, "Double-tap or tap here to restore HUD", "انقر مرتين أو اضغط هنا لإظهار الأزرار"),
+                    color = if (nightRed) NightRedInk else InkPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            return@Box
+        }
+
         // 1. Center AR Crosshair Reticle with Haptic Lock-On indicator
         CenterArReticle(
             azimuthDeg = uiState.displayAzimuthDeg,
@@ -331,6 +381,24 @@ fun CompassHudOverlay(
                 }
             }
 
+            if (tappedMarker != null) {
+                val isTracked = settings.trackedCities.any {
+                    it.name.equals(tappedMarker.city.name, ignoreCase = true)
+                }
+                TappedMarkerInfoCard(
+                    marker = tappedMarker,
+                    distanceUnit = settings.distanceUnit,
+                    angleUnit = settings.angleUnit,
+                    cityNameLanguage = settings.cityNameLanguage,
+                    appLang = appLang,
+                    isCurrentlyTracked = isTracked,
+                    nightRed = nightRed,
+                    onToggleTrackRedLine = { onToggleTrackMarker(tappedMarker) },
+                    onOpenInMaps = { onOpenMarkerInMaps(tappedMarker) },
+                    onDismiss = onDismissTappedMarker
+                )
+            }
+
             if (showExposureBar && isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
                 ExposureSliderBar(
                     exposureIndex = exposureIndex,
@@ -354,7 +422,7 @@ fun CompassHudOverlay(
                 )
             }
 
-            // Middle dock row: Mini 360° Polar Radar (left) + Horizontally Scrollable Quick AR Tools (right)
+            // Middle dock row: Mini 360° Polar Radar (left) + Customizable Quick AR Tools (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -370,6 +438,7 @@ fun CompassHudOverlay(
                     )
                 }
 
+                val enabledTools = settings.enabledQuickTools
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -377,56 +446,66 @@ fun CompassHudOverlay(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.Explore,
-                        contentDescription = "Qibla",
-                        label = AppStrings.pick(appLang, "Qibla", "قبلة"),
-                        active = settings.qiblaModeEnabled,
-                        activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
-                        nightRed = nightRed,
-                        onClick = onToggleQibla
-                    )
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.LineWeight,
-                        contentDescription = "Line Width",
-                        label = AppStrings.pick(
-                            appLang,
-                            settings.pathThickness.shortLabel,
-                            settings.pathThickness.arabicName
-                        ),
-                        active = settings.pathThickness != com.arballcompass.model.PathThickness.MEDIUM,
-                        activeColor = if (nightRed) NightRedInk else Color(0xFFE11D48),
-                        nightRed = nightRed,
-                        onClick = onCyclePathThickness
-                    )
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.AddLocationAlt,
-                        contentDescription = "Save Waypoint",
-                        label = AppStrings.pick(appLang, "Pin", "موقع"),
-                        active = settings.customWaypoints.isNotEmpty(),
-                        activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
-                        nightRed = nightRed,
-                        onClick = onOpenSaveWaypoint
-                    )
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.Route,
-                        contentDescription = "Backtrack Trail",
-                        label = AppStrings.pick(appLang, "Trail", "مسار"),
-                        active = isBacktrackRecording,
-                        activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
-                        nightRed = nightRed,
-                        onClick = onToggleBacktrack
-                    )
-                    QuickRoundToolButton(
-                        icon = if (lockedBearingA != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        contentDescription = "Bearing Lock",
-                        label = AppStrings.pick(appLang, "Hold", "قفل"),
-                        active = lockedBearingA != null,
-                        activeColor = if (nightRed) NightRedInk else accent,
-                        nightRed = nightRed,
-                        onClick = onToggleBearingLock
-                    )
-                    if (isLiveCamera && cameraCapabilities.hasFlashUnit) {
+                    if (com.arballcompass.model.QuickTool.QIBLA in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Explore,
+                            contentDescription = "Qibla",
+                            label = AppStrings.pick(appLang, "Qibla", "قبلة"),
+                            active = settings.qiblaModeEnabled,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
+                            nightRed = nightRed,
+                            onClick = onToggleQibla
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.SUN_MOON_WIDTH in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.LineWeight,
+                            contentDescription = "Sun & Moon Width",
+                            label = AppStrings.pick(
+                                appLang,
+                                settings.pathThickness.shortLabel,
+                                settings.pathThickness.arabicName
+                            ),
+                            active = settings.pathThickness != com.arballcompass.model.PathThickness.MEDIUM,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
+                            nightRed = nightRed,
+                            onClick = onCyclePathThickness
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.PIN_WAYPOINT in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.AddLocationAlt,
+                            contentDescription = "Save Waypoint",
+                            label = AppStrings.pick(appLang, "Pin", "موقع"),
+                            active = settings.customWaypoints.isNotEmpty(),
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
+                            nightRed = nightRed,
+                            onClick = onOpenSaveWaypoint
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.BACKTRACK_TRAIL in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Route,
+                            contentDescription = "Backtrack Trail",
+                            label = AppStrings.pick(appLang, "Trail", "مسار"),
+                            active = isBacktrackRecording,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                            nightRed = nightRed,
+                            onClick = onToggleBacktrack
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.BEARING_LOCK in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = if (lockedBearingA != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            contentDescription = "Bearing Lock",
+                            label = AppStrings.pick(appLang, "Hold", "قفل"),
+                            active = lockedBearingA != null,
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            onClick = onToggleBearingLock
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.TORCH in enabledTools && isLiveCamera && cameraCapabilities.hasFlashUnit) {
                         QuickRoundToolButton(
                             icon = if (torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
                             contentDescription = "Torch",
@@ -437,7 +516,7 @@ fun CompassHudOverlay(
                             onClick = onToggleTorch
                         )
                     }
-                    if (isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
+                    if (com.arballcompass.model.QuickTool.EXPOSURE in enabledTools && isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
                         QuickRoundToolButton(
                             icon = Icons.Rounded.Brightness6,
                             contentDescription = "Exposure",
@@ -448,24 +527,28 @@ fun CompassHudOverlay(
                             onClick = onToggleExposureBar
                         )
                     }
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.Straighten,
-                        contentDescription = "Clinometer",
-                        label = AppStrings.pick(appLang, "Slope", "ميل"),
-                        active = settings.showClinometer,
-                        activeColor = if (nightRed) NightRedInk else accent,
-                        nightRed = nightRed,
-                        onClick = onToggleClinometer
-                    )
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.PhotoCamera,
-                        contentDescription = "AR Photo",
-                        label = AppStrings.pick(appLang, "Snap", "صورة"),
-                        active = false,
-                        activeColor = if (nightRed) NightRedInk else accent,
-                        nightRed = nightRed,
-                        onClick = onCaptureArPhoto
-                    )
+                    if (com.arballcompass.model.QuickTool.CLINOMETER in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Straighten,
+                            contentDescription = "Clinometer",
+                            label = AppStrings.pick(appLang, "Slope", "ميل"),
+                            active = settings.showClinometer,
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            onClick = onToggleClinometer
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.AR_PHOTO in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.PhotoCamera,
+                            contentDescription = "AR Photo",
+                            label = AppStrings.pick(appLang, "Snap", "صورة"),
+                            active = false,
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            onClick = onCaptureArPhoto
+                        )
+                    }
                 }
             }
 

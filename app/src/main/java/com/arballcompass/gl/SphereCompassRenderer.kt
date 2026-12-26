@@ -66,6 +66,8 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
     private val projectionMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    private val pitchOffsetMatrix = FloatArray(16)
+    private val adjustedViewMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val trueNorthModelMatrix = FloatArray(16)
     private val trueNorthMvpMatrix = FloatArray(16)
@@ -75,6 +77,11 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
     private val matrixLock = Any()
     private val latestViewMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+
+    private val hitTestLock = Any()
+    private val latestTrueNorthMvp = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    private var latestViewportW = 1
+    private var latestViewportH = 1
 
     @Volatile
     private var settings: CompassSettings = CompassSettings()
@@ -99,6 +106,33 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private var viewportHeight = 1
     private var activeFovDeg = 62f
     private var lastFrameStartMs = 0L
+
+    fun findTappedMarker(
+        tapX: Float,
+        tapY: Float,
+        markers: List<ResolvedCityMarker>,
+        maxHitRadiusPx: Float = 104f
+    ): ResolvedCityMarker? {
+        if (markers.isEmpty()) return null
+        val mvpCopy = FloatArray(16)
+        val w: Int
+        val h: Int
+        synchronized(hitTestLock) {
+            System.arraycopy(latestTrueNorthMvp, 0, mvpCopy, 0, 16)
+            w = latestViewportW
+            h = latestViewportH
+        }
+        return com.arballcompass.geo.GeoMath.findNearestTappedMarker(
+            tapX = tapX,
+            tapY = tapY,
+            markers = markers,
+            labelRadius = SphereGeometryBuilder.SPHERE_RADIUS * 0.965f,
+            columnMajorMvp = mvpCopy,
+            viewportWidth = w,
+            viewportHeight = h,
+            maxHitRadiusPx = maxHitRadiusPx
+        )
+    }
 
     fun updateViewMatrix(rowMajorRotationMatrix: FloatArray) {
         synchronized(matrixLock) {
@@ -262,17 +296,28 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             System.arraycopy(latestViewMatrix, 0, viewMatrix, 0, 16)
         }
 
+        val manualPitch = currentSettings.manualPitchOffsetDeg.coerceIn(-15f, 15f)
+        val effectiveView = if (abs(manualPitch) > 0.05f) {
+            Matrix.setIdentityM(pitchOffsetMatrix, 0)
+            Matrix.rotateM(pitchOffsetMatrix, 0, -manualPitch, 1f, 0f, 0f)
+            Matrix.multiplyMM(adjustedViewMatrix, 0, pitchOffsetMatrix, 0, viewMatrix, 0)
+            adjustedViewMatrix
+        } else {
+            viewMatrix
+        }
+
+        val manualHeading = currentSettings.manualHeadingOffsetDeg.coerceIn(-15f, 15f)
         val targetZRot = OrientationMath.sphereModelZRotationDeg(
             declinationDeg = declinationDeg,
             northMode = currentSettings.northMode,
             hasLocationFix = hasLocationFix
-        )
+        ) + manualHeading
         currentSphereZRotDeg += (targetZRot - currentSphereZRotDeg) * 0.14f
         if (abs(targetZRot - currentSphereZRotDeg) < 0.02f) {
             currentSphereZRotDeg = targetZRot
         }
 
-        Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
+        Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, effectiveView, 0)
 
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.rotateM(modelMatrix, 0, currentSphereZRotDeg, 0f, 0f, 1f)
@@ -348,7 +393,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             abs(declinationDeg) >= 0.3f
 
         if (showSecondary) {
-            val secondaryZRot = if (currentSettings.northMode == NorthMode.TRUE_NORTH) 0f else declinationDeg
+            val secondaryZRot = (if (currentSettings.northMode == NorthMode.TRUE_NORTH) 0f else declinationDeg) + manualHeading
             Matrix.setIdentityM(secondaryModelMatrix, 0)
             Matrix.rotateM(secondaryModelMatrix, 0, secondaryZRot, 0f, 0f, 1f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, secondaryModelMatrix, 0)
@@ -400,10 +445,16 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
 
         // Compute True North MVP for real-world celestial, star & geographic layers
-        val geoZRot = if (hasLocationFix) declinationDeg else 0f
+        val geoZRot = (if (hasLocationFix) declinationDeg else 0f) + manualHeading
         Matrix.setIdentityM(trueNorthModelMatrix, 0)
         Matrix.rotateM(trueNorthModelMatrix, 0, geoZRot, 0f, 0f, 1f)
         Matrix.multiplyMM(trueNorthMvpMatrix, 0, vpMatrix, 0, trueNorthModelMatrix, 0)
+
+        synchronized(hitTestLock) {
+            System.arraycopy(trueNorthMvpMatrix, 0, latestTrueNorthMvp, 0, 16)
+            latestViewportW = viewportWidth
+            latestViewportH = viewportHeight
+        }
 
         // --- PASS 3: Polaris & Bright Stars Overlay ---
         if (currentSettings.showStarsOverlay && hasLocationFix) {

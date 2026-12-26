@@ -1,12 +1,14 @@
 package com.arballcompass.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -305,6 +307,8 @@ fun ArBallCompassScreen(
         locationInfo.altitudeMeters.roundToInt() / 20,
         settings.showHorizonCities,
         settings.showMountainPeaks,
+        settings.showLandmarks,
+        settings.showAirports,
         settings.truePeakElevation,
         settings.horizonRangeKm,
         settings.trackedCities,
@@ -329,6 +333,10 @@ fun ArBallCompassScreen(
                 customWaypoints = settings.customWaypoints,
                 showMountainPeaks = settings.showMountainPeaks,
                 peaks = WorldCitiesDatabase.famousPeaks,
+                showLandmarks = settings.showLandmarks,
+                landmarks = WorldCitiesDatabase.famousLandmarks,
+                showAirports = settings.showAirports,
+                airports = WorldCitiesDatabase.majorAirports,
                 observerAltitudeMeters = locationInfo.altitudeMeters,
                 truePeakElevation = settings.truePeakElevation,
                 backtrackStart = backtrackStart,
@@ -498,20 +506,26 @@ fun ArBallCompassScreen(
         )
     }
 
-    val trueAzimuth = OrientationMath.applyNorthMode(
+    val rawTrueAzimuth = OrientationMath.applyNorthMode(
         magneticAzimuthDeg = orientationSnapshot.magneticAzimuthDeg,
         declinationDeg = locationInfo.declinationDegrees,
         northMode = NorthMode.TRUE_NORTH,
         hasLocationFix = locationInfo.hasFix
     )
-    val displayAzimuth = OrientationMath.applyNorthMode(
+    val rawDisplayAzimuth = OrientationMath.applyNorthMode(
         magneticAzimuthDeg = orientationSnapshot.magneticAzimuthDeg,
         declinationDeg = locationInfo.declinationDegrees,
         northMode = settings.northMode,
         hasLocationFix = locationInfo.hasFix
     )
+    val trueAzimuth = OrientationMath.normalizeDegrees(rawTrueAzimuth + settings.manualHeadingOffsetDeg)
+    val displayAzimuth = OrientationMath.normalizeDegrees(rawDisplayAzimuth + settings.manualHeadingOffsetDeg)
+    val adjustedPitchDeg = (orientationSnapshot.pitchDeg + settings.manualPitchOffsetDeg).coerceIn(-90f, 90f)
     val waitingForGps = settings.northMode == NorthMode.TRUE_NORTH && !locationInfo.hasFix
     val effectiveMode = if (waitingForGps) NorthMode.MAGNETIC_NORTH else settings.northMode
+
+    var cleanHudMode by remember { mutableStateOf(false) }
+    var tappedMarker by remember { mutableStateOf<com.arballcompass.model.ResolvedCityMarker?>(null) }
 
     val emfUt = orientationSnapshot.magneticFieldMicroTesla
     val emfStatus = when {
@@ -542,24 +556,24 @@ fun ArBallCompassScreen(
     }
 
     // Reset flat-compass manual dismissal once phone is lifted upright again
-    LaunchedEffect(orientationSnapshot.pitchDeg) {
-        if (orientationSnapshot.pitchDeg > -50f && flatCompassDismissedUntilTiltedUp) {
+    LaunchedEffect(adjustedPitchDeg) {
+        if (adjustedPitchDeg > -50f && flatCompassDismissedUntilTiltedUp) {
             flatCompassDismissedUntilTiltedUp = false
         }
     }
     val showFlatCompass = settings.flatCompassAutoSwitch &&
-        orientationSnapshot.pitchDeg < -68f &&
+        adjustedPitchDeg < -68f &&
         !flatCompassDismissedUntilTiltedUp &&
         !showSettingsSheet
 
     // Target Lock-On detection (±2.5° azimuth)
     val lockedTarget: LockedTargetInfo? = remember(
         trueAzimuth,
-        orientationSnapshot.pitchDeg,
+        adjustedPitchDeg,
         visibleCityMarkers,
         settings.cityNameLanguage
     ) {
-        if (abs(orientationSnapshot.pitchDeg) > 18f) {
+        if (abs(adjustedPitchDeg) > 18f) {
             null
         } else {
             val priorityMatch = visibleCityMarkers
@@ -592,7 +606,7 @@ fun ArBallCompassScreen(
         displayAzimuthDeg = displayAzimuth,
         trueAzimuthDeg = trueAzimuth,
         magneticAzimuthDeg = orientationSnapshot.magneticAzimuthDeg,
-        pitchDeg = orientationSnapshot.pitchDeg,
+        pitchDeg = adjustedPitchDeg,
         rollDeg = orientationSnapshot.rollDeg,
         magneticFieldMicroTesla = emfUt,
         emfStatus = emfStatus,
@@ -648,6 +662,28 @@ fun ArBallCompassScreen(
                         }
                     }
                 }
+                // Single-tap 3D Marker Info Card + Double-tap Clean HUD Cinema Mode
+                .pointerInput(visibleCityMarkers) {
+                    detectTapGestures(
+                        onTap = { tapOffset ->
+                            val hit = sphereRenderer.findTappedMarker(
+                                tapX = tapOffset.x,
+                                tapY = tapOffset.y,
+                                markers = visibleCityMarkers
+                            )
+                            tappedMarker = hit
+                            if (hit != null && settings.hapticLockEnabled) {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        },
+                        onDoubleTap = {
+                            cleanHudMode = !cleanHudMode
+                            if (settings.hapticLockEnabled) {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        }
+                    )
+                }
         ) {
             AndroidView(
                 factory = { glView },
@@ -670,6 +706,8 @@ fun ArBallCompassScreen(
                 lockedBearingB = lockedBearingB,
                 isBacktrackRecording = isBacktrackRecording,
                 backtrackDistanceKm = backtrackDistanceKm,
+                cleanHudMode = cleanHudMode,
+                tappedMarker = tappedMarker,
                 statusMessage = statusMessage,
                 onToggleNorthMode = {
                     val nextMode = if (settings.northMode == NorthMode.TRUE_NORTH) {
@@ -758,6 +796,35 @@ fun ArBallCompassScreen(
                 },
                 onOpenSaveWaypoint = { showSaveWaypointDialog = true },
                 onCaptureArPhoto = { captureArPhoto() },
+                onToggleTrackMarker = { marker ->
+                    val target = marker.city
+                    val alreadyTracked = settings.trackedCities.any { it.name.equals(target.name, ignoreCase = true) }
+                    val updated = if (alreadyTracked) {
+                        settings.trackedCities.filterNot { it.name.equals(target.name, ignoreCase = true) }
+                    } else {
+                        settings.trackedCities + target
+                    }
+                    updateSettings(settings.copy(trackedCities = updated))
+                    val lbl = target.displayName(settings.cityNameLanguage)
+                    statusMessage = if (alreadyTracked) {
+                        AppStrings.pick(settings.appLanguage, "Removed track: $lbl", "تمت إزالة تتبع: $lbl")
+                    } else {
+                        AppStrings.pick(settings.appLanguage, "Tracking $lbl with red line", "تم تتبع $lbl بالخط الأحمر")
+                    }
+                    tappedMarker = null
+                },
+                onOpenMarkerInMaps = { marker ->
+                    val c = marker.city
+                    val encoded = Uri.encode(c.displayName(settings.cityNameLanguage))
+                    val geoUri = Uri.parse("geo:${c.latitude},${c.longitude}?q=${c.latitude},${c.longitude}($encoded)")
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
+                    }.onFailure {
+                        statusMessage = "No maps app installed"
+                    }
+                },
+                onDismissTappedMarker = { tappedMarker = null },
+                onExitCleanHud = { cleanHudMode = false },
                 onOpenSettings = { showSettingsSheet = true },
                 onOpenCalibration = {
                     calibrationOpenedAutomatically = false

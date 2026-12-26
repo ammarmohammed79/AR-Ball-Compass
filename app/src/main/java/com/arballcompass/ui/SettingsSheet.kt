@@ -203,7 +203,7 @@ fun SettingsSheet(
             ) {
                 Column {
                     Text(
-                        text = AppStrings.pick(appLang, "Compass Settings • v1.2.3", "إعدادات البوصلة • v1.2.3"),
+                        text = AppStrings.pick(appLang, "Compass Settings • v1.3.0", "إعدادات البوصلة • v1.3.0"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
@@ -326,7 +326,25 @@ fun SettingsSheet(
                 )
             }
 
-            if (settings.showHorizonCities || settings.showMountainPeaks) {
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Show Historical Landmarks", "إظهار المعالم التاريخية"),
+                subtitle = AppStrings.pick(appLang, "Babylon, Ur, Malwiya, Marshes, Petra, Pyramids & more", "بابل، زقورة أور، الملوية، الأهوار، البتراء، الأهرامات وغيرها"),
+                checked = settings.showLandmarks,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showLandmarks = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Show Major Airports", "إظهار المطارات الدولية"),
+                subtitle = AppStrings.pick(appLang, "Baghdad BGW, Najaf NJF, Erbil EBL, Basra BSR & hubs", "مطارات بغداد، النجف، أربيل، البصرة والمطارات الإقليمية"),
+                checked = settings.showAirports,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showAirports = it)) }
+            )
+
+            if (settings.showHorizonCities || settings.showMountainPeaks || settings.showLandmarks || settings.showAirports) {
                 val rangeText = GeoMath.formatDistance(settings.horizonRangeKm.toDouble(), settings.distanceUnit)
                 val countSuffix = if (location.hasFix) " • $horizonCitiesInRangeCount shown" else ""
 
@@ -892,6 +910,145 @@ fun SettingsSheet(
                 ink = ink,
                 onValueChange = { onSettingsChanged(settings.copy(smoothingFactor = it)) }
             )
+
+            HorizontalDivider(color = dividerColor)
+
+            // SECTION 7B: Manual Calibration Offset (±15°)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsSectionHeader(
+                    AppStrings.pick(appLang, "MANUAL CALIBRATION OFFSET", "تصحيح الانحراف اليدوي"),
+                    inkSub
+                )
+                if (settings.manualHeadingOffsetDeg != 0f || settings.manualPitchOffsetDeg != 0f) {
+                    TextButton(
+                        onClick = {
+                            onSettingsChanged(
+                                settings.copy(manualHeadingOffsetDeg = 0f, manualPitchOffsetDeg = 0f)
+                            )
+                        }
+                    ) {
+                        Text(
+                            AppStrings.pick(appLang, "Reset", "تصفير"),
+                            color = NorthRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            SettingsSliderRow(
+                title = AppStrings.pick(appLang, "Heading Offset (North Trim)", "تصحيح زاوية الشمال"),
+                valueLabel = String.format(Locale.US, "%+.1f°", settings.manualHeadingOffsetDeg),
+                value = settings.manualHeadingOffsetDeg.coerceIn(-15f, 15f),
+                valueRange = -15f..15f,
+                ink = ink,
+                onValueChange = { raw ->
+                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-15f, 15f)
+                    onSettingsChanged(settings.copy(manualHeadingOffsetDeg = snapped))
+                }
+            )
+
+            SettingsSliderRow(
+                title = AppStrings.pick(appLang, "Horizon Pitch Offset", "تصحيح ميل الأفق"),
+                valueLabel = String.format(Locale.US, "%+.1f°", settings.manualPitchOffsetDeg),
+                value = settings.manualPitchOffsetDeg.coerceIn(-15f, 15f),
+                valueRange = -15f..15f,
+                ink = ink,
+                onValueChange = { raw ->
+                    val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(-15f, 15f)
+                    onSettingsChanged(settings.copy(manualPitchOffsetDeg = snapped))
+                }
+            )
+
+            HorizontalDivider(color = dividerColor)
+
+            // SECTION 7C: Customize Quick Dock
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsSectionHeader(
+                    AppStrings.pick(appLang, "CUSTOMIZE QUICK DOCK", "تخصيص شريط الأدوات السريع"),
+                    inkSub
+                )
+                TextButton(
+                    onClick = {
+                        onSettingsChanged(
+                            settings.copy(enabledQuickTools = com.arballcompass.model.QuickTool.entries.toSet())
+                        )
+                    }
+                ) {
+                    Text(
+                        AppStrings.pick(appLang, "Show All", "إظهار الكل"),
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Text(
+                text = AppStrings.pick(
+                    appLang,
+                    "Tap any tool below to show or hide it from the bottom quick dock. Double-tap the AR screen anytime for Clean HUD mode.",
+                    "اضغط على أي أداة لإظهارها أو إخفائها من الشريط السفلي. انقر مرتين على شاشة الكاميرا لإخفاء جميع الأزرار مؤقتاً."
+                ),
+                color = inkSub,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+
+            val quickTools = com.arballcompass.model.QuickTool.entries
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                quickTools.chunked(3).forEach { rowTools ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowTools.forEach { tool ->
+                            val enabled = tool in settings.enabledQuickTools
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (enabled) accent.copy(alpha = 0.14f) else cardSoft)
+                                    .border(
+                                        width = if (enabled) 1.5.dp else 1.dp,
+                                        color = if (enabled) accent else dividerColor,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        val nextSet = if (enabled) {
+                                            settings.enabledQuickTools - tool
+                                        } else {
+                                            settings.enabledQuickTools + tool
+                                        }
+                                        onSettingsChanged(settings.copy(enabledQuickTools = nextSet))
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (appLang == AppLanguage.ARABIC) tool.arabicName else tool.displayName,
+                                    color = if (enabled) ink else inkSub,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        repeat(3 - rowTools.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = dividerColor)
 

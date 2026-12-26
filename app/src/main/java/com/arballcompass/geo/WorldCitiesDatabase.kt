@@ -273,6 +273,55 @@ object WorldCitiesDatabase {
         CityLocation("Matterhorn", "Switzerland", 45.9766, 7.6586, elevationMeters = 4478, isPeak = true, arabicName = "ماترهورن")
     )
 
+    val famousLandmarks: List<CityLocation> = listOf(
+        // Iraq & Mesopotamia Heritage & Landmarks
+        CityLocation("Babylon Ruins", "Iraq", 32.5363, 44.4208, arabicName = "بابل الأثرية", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Ziggurat of Ur", "Iraq", 30.9628, 46.1031, arabicName = "زقورة أور", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Malwiya Minaret", "Iraq", 34.2058, 43.8797, arabicName = "ملوية سامراء", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Chibayish Marshes", "Iraq", 30.9711, 47.0014, arabicName = "أهوار الجبايش", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Erbil Citadel", "Iraq", 36.1912, 44.0091, arabicName = "قلعة أربيل", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Taq Kasra", "Iraq", 33.0938, 44.5806, arabicName = "طاق كسرى", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Hatra Ruins", "Iraq", 35.5878, 42.7186, arabicName = "مدينة الحضر", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Mosul Dam", "Iraq", 36.6303, 42.8231, arabicName = "سد الموصل", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Haditha Dam", "Iraq", 34.2072, 42.3556, arabicName = "سد حديثة", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Lake Habbaniyah", "Iraq", 33.2750, 43.4750, arabicName = "بحيرة الحبانية", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        // Middle East & World Iconic Landmarks
+        CityLocation("Al-Aqsa Mosque", "Palestine", 31.7761, 35.2358, arabicName = "المسجد الأقصى", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Petra", "Jordan", 30.3285, 35.4444, arabicName = "البتراء", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Pyramids of Giza", "Egypt", 29.9792, 31.1342, arabicName = "أهرامات الجيزة", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Burj Khalifa", "UAE", 25.1972, 55.2744, elevationMeters = 828, arabicName = "برج خليفة", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Baalbek", "Lebanon", 34.0069, 36.2039, arabicName = "بعلبك", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Hagia Sophia", "Turkey", 41.0086, 28.9802, arabicName = "آيا صوفيا", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Persepolis", "Iran", 29.9352, 52.8916, arabicName = "تخت جمشيد", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("AlUla Hegra", "Saudi Arabia", 26.7917, 37.9531, arabicName = "مدائن صالح", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Eiffel Tower", "France", 48.8584, 2.2945, elevationMeters = 330, arabicName = "برج إيفل", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Colosseum", "Italy", 41.8902, 12.4922, arabicName = "الكولوسيوم", category = com.arballcompass.model.PlaceCategory.LANDMARK),
+        CityLocation("Taj Mahal", "India", 27.1751, 78.0421, arabicName = "تاج محل", category = com.arballcompass.model.PlaceCategory.LANDMARK)
+    )
+
+    val majorAirports: List<CityLocation> = listOf(
+        // Iraq International Airports
+        CityLocation("Baghdad Intl (BGW)", "Iraq", 33.2625, 44.2346, arabicName = "مطار بغداد BGW", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Basra Intl (BSR)", "Iraq", 30.5491, 47.6621, arabicName = "مطار البصرة BSR", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Erbil Intl (EBL)", "Iraq", 36.2376, 43.9632, arabicName = "مطار أربيل EBL", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Najaf Intl (NJF)", "Iraq", 31.9897, 44.4042, arabicName = "مطار النجف NJF", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Sulaymaniyah (ISU)", "Iraq", 35.5608, 45.3147, arabicName = "مطار السليمانية ISU", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Kirkuk Intl (KIK)", "Iraq", 35.4695, 44.3489, arabicName = "مطار كركوك KIK", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Mosul Airport (OSM)", "Iraq", 36.3058, 43.1474, arabicName = "مطار الموصل OSM", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        // Regional & Global Major Hubs
+        CityLocation("Kuwait Intl (KWI)", "Kuwait", 29.2266, 47.9689, arabicName = "مطار الكويت KWI", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Queen Alia (AMM)", "Jordan", 31.7226, 35.9932, arabicName = "مطار الملكة علياء AMM", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Dubai Intl (DXB)", "UAE", 25.2532, 55.3657, arabicName = "مطار دبي DXB", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Hamad Intl (DOH)", "Qatar", 25.2731, 51.6081, arabicName = "مطار حمد DOH", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("King Khalid (RUH)", "Saudi Arabia", 24.9576, 46.6988, arabicName = "مطار الرياض RUH", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("King Abdulaziz (JED)", "Saudi Arabia", 21.6796, 39.1565, arabicName = "مطار جدة JED", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Istanbul Intl (IST)", "Turkey", 41.2753, 28.7519, arabicName = "مطار إسطنبول IST", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Imam Khomeini (IKA)", "Iran", 35.4161, 51.1522, arabicName = "مطار طهران IKA", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Beirut Intl (BEY)", "Lebanon", 33.8209, 35.4884, arabicName = "مطار بيروت BEY", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("Cairo Intl (CAI)", "Egypt", 30.1219, 31.4056, arabicName = "مطار القاهرة CAI", category = com.arballcompass.model.PlaceCategory.AIRPORT),
+        CityLocation("London Heathrow (LHR)", "UK", 51.4700, -0.4543, arabicName = "مطار هيثرو LHR", category = com.arballcompass.model.PlaceCategory.AIRPORT)
+    )
+
     // Common alternate spellings / aliases (English + Arabic) -> canonical city name
     private val aliases = mapOf(
         "mecca" to "Makkah",
@@ -297,6 +346,11 @@ object WorldCitiesDatabase {
         "la" to "Los Angeles",
         "sf" to "San Francisco",
         "dc" to "Washington, D.C.",
+        "bgw" to "Baghdad Intl (BGW)",
+        "njf" to "Najaf Intl (NJF)",
+        "ebl" to "Erbil Intl (EBL)",
+        "bsr" to "Basra Intl (BSR)",
+        "dxb" to "Dubai Intl (DXB)",
         "مكة" to "Makkah",
         "مكه" to "Makkah",
         "المدينة" to "Madinah",
@@ -304,11 +358,13 @@ object WorldCitiesDatabase {
         "بغداد" to "Baghdad",
         "البصره" to "Basra",
         "اربيل" to "Erbil",
-        "عمان" to "Amman"
+        "عمان" to "Amman",
+        "بابل" to "Babylon Ruins",
+        "اور" to "Ziggurat of Ur"
     )
 
     private val allSearchablePlaces: List<CityLocation>
-        get() = cities + famousPeaks
+        get() = cities + famousPeaks + famousLandmarks + majorAirports
 
     /**
      * Instant offline autocomplete suggestions supporting both English and Arabic queries.

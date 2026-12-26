@@ -284,6 +284,8 @@ fun MiniPolarRadar(
                     m.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF4F46E5)
                     m.kind == MarkerKind.TRACKED_CITY -> Color(0xFFE11D48)
                     m.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
+                    m.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
+                    m.kind == MarkerKind.HORIZON_AIRPORT -> Color(0xFF7C3AED)
                     else -> Color(0xFF0284C7)
                 }
                 val dotR = if (m.isTrackedTarget) 3.3.dp.toPx() else 2.0.dp.toPx()
@@ -818,3 +820,204 @@ fun SaveWaypointDialog(
         }
     )
 }
+
+/**
+ * Interactive Tap-on-AR Info Card shown when the user taps any 3D city, peak,
+ * landmark, airport, Qibla, or waypoint pill on the live compass sphere.
+ */
+@Composable
+fun TappedMarkerInfoCard(
+    marker: ResolvedCityMarker,
+    distanceUnit: DistanceUnit,
+    angleUnit: AngleUnit,
+    cityNameLanguage: CityNameLanguage,
+    appLang: AppLanguage,
+    isCurrentlyTracked: Boolean,
+    nightRed: Boolean,
+    onToggleTrackRedLine: () -> Unit,
+    onOpenInMaps: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (nightRed) NightRedPill else LightSurfaceWhite.copy(alpha = 0.96f)
+    val border = if (nightRed) NightRedBorder else LightBorderSubtle
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val muted = if (nightRed) NightRedInkMuted else InkSecondary
+    val accent = when {
+        nightRed -> NightRedInk
+        marker.kind == MarkerKind.QIBLA -> Color(0xFF059669)
+        marker.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
+        marker.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
+        marker.kind == MarkerKind.HORIZON_AIRPORT -> Color(0xFF7C3AED)
+        marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF4F46E5)
+        marker.kind == MarkerKind.TRACKED_CITY -> Color(0xFFE11D48)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    val categoryLabel = when (marker.kind) {
+        MarkerKind.QIBLA -> AppStrings.pick(appLang, "QIBLA DIRECTION", "اتجاه القبلة")
+        MarkerKind.HORIZON_PEAK -> AppStrings.pick(appLang, "MOUNTAIN PEAK", "قمة جبلية")
+        MarkerKind.HORIZON_LANDMARK -> AppStrings.pick(appLang, "HISTORICAL LANDMARK", "معلم تاريخي")
+        MarkerKind.HORIZON_AIRPORT -> AppStrings.pick(appLang, "INTERNATIONAL AIRPORT", "مطار دولي")
+        MarkerKind.CUSTOM_WAYPOINT -> AppStrings.pick(appLang, "SAVED WAYPOINT", "نقطة محفوظة")
+        MarkerKind.BACKTRACK_START -> AppStrings.pick(appLang, "BACKTRACK START", "نقطة بداية المسار")
+        MarkerKind.TRACKED_CITY -> AppStrings.pick(appLang, "TRACKED DESTINATION", "وجهة متتبّعة")
+        MarkerKind.HORIZON_CITY -> AppStrings.pick(appLang, "HORIZON CITY", "مدينة على الأفق")
+    }
+
+    val displayName = when (marker.kind) {
+        MarkerKind.QIBLA -> QiblaReference.shortLabel(cityNameLanguage)
+        else -> marker.city.displayName(cityNameLanguage)
+    }
+    val secondaryName = if (cityNameLanguage == CityNameLanguage.ARABIC && marker.city.arabicName.isNotBlank()) {
+        "${marker.city.name} • ${marker.city.country}"
+    } else if (marker.city.arabicName.isNotBlank()) {
+        "${marker.city.arabicName} • ${marker.city.country}"
+    } else {
+        marker.city.country
+    }
+
+    val canToggleRedTrack = marker.kind != MarkerKind.QIBLA &&
+        marker.kind != MarkerKind.CUSTOM_WAYPOINT &&
+        marker.kind != MarkerKind.BACKTRACK_START
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .border(1.4.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = categoryLabel,
+                    color = accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = displayName,
+                    color = ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (secondaryName.isNotBlank()) {
+                    Text(
+                        text = secondaryName,
+                        color = muted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = muted, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(AppStrings.pick(appLang, "DISTANCE", "المسافة"), color = muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = GeoMath.formatDistance(marker.distanceKm, distanceUnit),
+                    color = ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(AppStrings.pick(appLang, "BEARING", "الاتجاه"), color = muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "${GeoMath.formatHeading(marker.trueBearingDeg, angleUnit)} ${com.arballcompass.sensor.OrientationMath.azimuthToCardinal(marker.trueBearingDeg)}",
+                    color = accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            if (marker.city.elevationMeters != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(AppStrings.pick(appLang, "ELEVATION", "الارتفاع"), color = muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "${marker.city.elevationMeters} m",
+                        color = ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(AppStrings.pick(appLang, "COORDS", "الإحداثيات"), color = muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = String.format(Locale.US, "%.2f°, %.2f°", marker.city.latitude, marker.city.longitude),
+                        color = ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (canToggleRedTrack) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isCurrentlyTracked) Color(0xFFE11D48).copy(alpha = 0.14f) else Color(0xFFE11D48))
+                        .border(1.dp, Color(0xFFE11D48), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onToggleTrackRedLine)
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isCurrentlyTracked) {
+                            AppStrings.pick(appLang, "Remove Red Line", "إزالة الخط الأحمر")
+                        } else {
+                            AppStrings.pick(appLang, "Track Red Line", "تتبع بخط أحمر")
+                        },
+                        color = if (isCurrentlyTracked) Color(0xFFE11D48) else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenInMaps)
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = AppStrings.pick(appLang, "Open in Maps", "فتح في الخرائط"),
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+

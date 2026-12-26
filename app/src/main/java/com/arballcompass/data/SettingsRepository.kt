@@ -13,6 +13,8 @@ import com.arballcompass.model.CustomWaypoint
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.PathThickness
+import com.arballcompass.model.PlaceCategory
+import com.arballcompass.model.QuickTool
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import org.json.JSONArray
@@ -50,6 +52,8 @@ class SettingsRepository(context: Context) {
             fovDegrees = prefs.getFloat(KEY_FOV_DEGREES, 62f).coerceIn(40f, 90f),
             autoMatchCameraFov = prefs.getBoolean(KEY_AUTO_FOV, true),
             smoothingFactor = prefs.getFloat(KEY_SMOOTHING, 0.22f).coerceIn(0.05f, 1.0f),
+            manualHeadingOffsetDeg = prefs.getFloat(KEY_MANUAL_HEADING_OFFSET, 0f).coerceIn(-15f, 15f),
+            manualPitchOffsetDeg = prefs.getFloat(KEY_MANUAL_PITCH_OFFSET, 0f).coerceIn(-15f, 15f),
             coordinateFormat = runCatching {
                 CoordinateFormat.valueOf(
                     prefs.getString(KEY_COORD_FORMAT, CoordinateFormat.DECIMAL.name)!!
@@ -77,6 +81,8 @@ class SettingsRepository(context: Context) {
             }.getOrDefault(SphereTheme.CYBER_CYAN),
             showHorizonCities = prefs.getBoolean(KEY_SHOW_HORIZON_CITIES, true),
             showMountainPeaks = prefs.getBoolean(KEY_SHOW_PEAKS, true),
+            showLandmarks = prefs.getBoolean(KEY_SHOW_LANDMARKS, true),
+            showAirports = prefs.getBoolean(KEY_SHOW_AIRPORTS, true),
             truePeakElevation = prefs.getBoolean(KEY_TRUE_PEAK_ELEV, true),
             horizonRangeKm = prefs.getFloat(KEY_HORIZON_RANGE_KM, 600f).coerceIn(50f, 20000f),
             trackedCities = deserializeCities(prefs.getString(KEY_TRACKED_CITIES, "[]")),
@@ -88,6 +94,7 @@ class SettingsRepository(context: Context) {
             hapticLockEnabled = prefs.getBoolean(KEY_HAPTIC_LOCK, true),
             autoCalibrationPrompt = prefs.getBoolean(KEY_AUTO_CALIB_PROMPT, true),
             showClinometer = prefs.getBoolean(KEY_CLINOMETER, false),
+            enabledQuickTools = deserializeQuickTools(prefs.getString(KEY_QUICK_TOOLS, null)),
             customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]"))
         )
     }
@@ -109,6 +116,8 @@ class SettingsRepository(context: Context) {
             .putFloat(KEY_FOV_DEGREES, settings.fovDegrees)
             .putBoolean(KEY_AUTO_FOV, settings.autoMatchCameraFov)
             .putFloat(KEY_SMOOTHING, settings.smoothingFactor)
+            .putFloat(KEY_MANUAL_HEADING_OFFSET, settings.manualHeadingOffsetDeg)
+            .putFloat(KEY_MANUAL_PITCH_OFFSET, settings.manualPitchOffsetDeg)
             .putString(KEY_COORD_FORMAT, settings.coordinateFormat.name)
             .putString(KEY_ALT_UNIT, settings.altitudeUnit.name)
             .putString(KEY_DIST_UNIT, settings.distanceUnit.name)
@@ -116,6 +125,8 @@ class SettingsRepository(context: Context) {
             .putString(KEY_THEME, settings.sphereTheme.name)
             .putBoolean(KEY_SHOW_HORIZON_CITIES, settings.showHorizonCities)
             .putBoolean(KEY_SHOW_PEAKS, settings.showMountainPeaks)
+            .putBoolean(KEY_SHOW_LANDMARKS, settings.showLandmarks)
+            .putBoolean(KEY_SHOW_AIRPORTS, settings.showAirports)
             .putBoolean(KEY_TRUE_PEAK_ELEV, settings.truePeakElevation)
             .putFloat(KEY_HORIZON_RANGE_KM, settings.horizonRangeKm)
             .putString(KEY_TRACKED_CITIES, serializeCities(settings.trackedCities))
@@ -127,8 +138,17 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_HAPTIC_LOCK, settings.hapticLockEnabled)
             .putBoolean(KEY_AUTO_CALIB_PROMPT, settings.autoCalibrationPrompt)
             .putBoolean(KEY_CLINOMETER, settings.showClinometer)
+            .putString(KEY_QUICK_TOOLS, settings.enabledQuickTools.joinToString(",") { it.name })
             .putString(KEY_CUSTOM_WAYPOINTS, serializeWaypoints(settings.customWaypoints))
             .apply()
+    }
+
+    private fun deserializeQuickTools(raw: String?): Set<QuickTool> {
+        if (raw == null) return QuickTool.entries.toSet()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",")
+            .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
+            .toSet()
     }
 
     private fun serializeCities(cities: List<CityLocation>): String {
@@ -143,6 +163,7 @@ class SettingsRepository(context: Context) {
                     c.elevationMeters?.let { put("elev", it) }
                     put("peak", c.isPeak)
                     if (c.arabicName.isNotBlank()) put("ar", c.arabicName)
+                    put("cat", c.category.name)
                 }
             )
         }
@@ -156,6 +177,10 @@ class SettingsRepository(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
+                    val isPeak = obj.optBoolean("peak", false)
+                    val cat = runCatching {
+                        PlaceCategory.valueOf(obj.optString("cat", if (isPeak) PlaceCategory.PEAK.name else PlaceCategory.CITY.name))
+                    }.getOrDefault(if (isPeak) PlaceCategory.PEAK else PlaceCategory.CITY)
                     add(
                         CityLocation(
                             name = obj.getString("name"),
@@ -163,8 +188,9 @@ class SettingsRepository(context: Context) {
                             latitude = obj.getDouble("lat"),
                             longitude = obj.getDouble("lon"),
                             elevationMeters = if (obj.has("elev")) obj.getInt("elev") else null,
-                            isPeak = obj.optBoolean("peak", false),
-                            arabicName = obj.optString("ar", "")
+                            isPeak = isPeak,
+                            arabicName = obj.optString("ar", ""),
+                            category = cat
                         )
                     )
                 }
@@ -226,6 +252,8 @@ class SettingsRepository(context: Context) {
         const val KEY_FOV_DEGREES = "fov_degrees"
         const val KEY_AUTO_FOV = "auto_match_camera_fov"
         const val KEY_SMOOTHING = "smoothing_factor"
+        const val KEY_MANUAL_HEADING_OFFSET = "manual_heading_offset"
+        const val KEY_MANUAL_PITCH_OFFSET = "manual_pitch_offset"
         const val KEY_COORD_FORMAT = "coordinate_format"
         const val KEY_ALT_UNIT = "altitude_unit"
         const val KEY_DIST_UNIT = "distance_unit"
@@ -233,6 +261,8 @@ class SettingsRepository(context: Context) {
         const val KEY_THEME = "sphere_theme"
         const val KEY_SHOW_HORIZON_CITIES = "show_horizon_cities"
         const val KEY_SHOW_PEAKS = "show_mountain_peaks"
+        const val KEY_SHOW_LANDMARKS = "show_landmarks"
+        const val KEY_SHOW_AIRPORTS = "show_airports"
         const val KEY_TRUE_PEAK_ELEV = "true_peak_elevation"
         const val KEY_HORIZON_RANGE_KM = "horizon_range_km"
         const val KEY_TRACKED_CITIES = "tracked_cities"
@@ -244,6 +274,7 @@ class SettingsRepository(context: Context) {
         const val KEY_HAPTIC_LOCK = "haptic_lock"
         const val KEY_AUTO_CALIB_PROMPT = "auto_calib_prompt"
         const val KEY_CLINOMETER = "clinometer"
+        const val KEY_QUICK_TOOLS = "enabled_quick_tools"
         const val KEY_CUSTOM_WAYPOINTS = "custom_waypoints"
     }
 }

@@ -38,6 +38,18 @@ enum class PathThickness(
     fun next(): PathThickness = entries[(ordinal + 1) % entries.size]
 }
 
+enum class QuickTool(val displayName: String, val arabicName: String) {
+    QIBLA("Qibla", "القبلة"),
+    SUN_MOON_WIDTH("Sun/Moon Width", "سُمك الشمس/القمر"),
+    PIN_WAYPOINT("Pin Waypoint", "حفظ موقع"),
+    BACKTRACK_TRAIL("Backtrack Trail", "مسار العودة"),
+    BEARING_LOCK("Bearing Lock", "قفل الزاوية"),
+    TORCH("Torch", "الفلاش"),
+    EXPOSURE("Exposure EV", "التعريض EV"),
+    CLINOMETER("Slope / Height", "الميل والارتفاع"),
+    AR_PHOTO("AR Photo", "تصوير AR")
+}
+
 enum class SphereTheme(
     val displayName: String,
     val primaryRgba: FloatArray,
@@ -84,6 +96,8 @@ data class CompassSettings(
     val fovDegrees: Float = 62f,
     val autoMatchCameraFov: Boolean = true,
     val smoothingFactor: Float = 0.22f,
+    val manualHeadingOffsetDeg: Float = 0f,
+    val manualPitchOffsetDeg: Float = 0f,
     val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
     val altitudeUnit: AltitudeUnit = AltitudeUnit.METERS,
     val distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
@@ -91,6 +105,8 @@ data class CompassSettings(
     val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
     val showHorizonCities: Boolean = true,
     val showMountainPeaks: Boolean = true,
+    val showLandmarks: Boolean = true,
+    val showAirports: Boolean = true,
     val truePeakElevation: Boolean = true,
     val horizonRangeKm: Float = 600f,
     val trackedCities: List<CityLocation> = emptyList(),
@@ -102,5 +118,6 @@ data class CompassSettings(
     val hapticLockEnabled: Boolean = true,
     val autoCalibrationPrompt: Boolean = true,
     val showClinometer: Boolean = false,
+    val enabledQuickTools: Set<QuickTool> = QuickTool.entries.toSet(),
     val customWaypoints: List<CustomWaypoint> = emptyList()
 )

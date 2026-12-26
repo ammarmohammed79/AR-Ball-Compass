@@ -207,6 +207,20 @@ class CityOverlayGlLayer {
                     namePaint.color = Color.parseColor("#134E4A")
                     distPaint.color = Color.parseColor("#0F766E")
                 }
+                MarkerKind.HORIZON_LANDMARK -> {
+                    bgPaint.color = Color.parseColor("#F5FFFBEB")
+                    borderPaint.color = Color.parseColor("#D97706")
+                    iconPaint.color = Color.parseColor("#D97706")
+                    namePaint.color = Color.parseColor("#78350F")
+                    distPaint.color = Color.parseColor("#B45309")
+                }
+                MarkerKind.HORIZON_AIRPORT -> {
+                    bgPaint.color = Color.parseColor("#F5F5F3FF")
+                    borderPaint.color = Color.parseColor("#7C3AED")
+                    iconPaint.color = Color.parseColor("#7C3AED")
+                    namePaint.color = Color.parseColor("#3B0764")
+                    distPaint.color = Color.parseColor("#6D28D9")
+                }
                 MarkerKind.HORIZON_CITY -> {
                     bgPaint.color = Color.parseColor("#EDFFFFFF")
                     borderPaint.color = Color.parseColor("#0284C7")
@@ -248,25 +262,51 @@ class CityOverlayGlLayer {
             val startX = pillLeft + (pillW - contentW) * 0.5f
             val centerY = cellTop + CELL_H * 0.5f
 
-            if (marker.kind == MarkerKind.HORIZON_PEAK) {
-                val path = Path().apply {
-                    moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.45f)
-                    lineTo(startX + iconSize, centerY + iconSize * 0.45f)
-                    lineTo(startX, centerY + iconSize * 0.45f)
-                    close()
+            when (marker.kind) {
+                MarkerKind.HORIZON_PEAK -> {
+                    val path = Path().apply {
+                        moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.45f)
+                        lineTo(startX + iconSize, centerY + iconSize * 0.45f)
+                        lineTo(startX, centerY + iconSize * 0.45f)
+                        close()
+                    }
+                    canvas.drawPath(path, iconPaint)
                 }
-                canvas.drawPath(path, iconPaint)
-            } else if (marker.kind == MarkerKind.QIBLA || marker.kind == MarkerKind.BACKTRACK_START) {
-                val path = Path().apply {
-                    moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.5f)
-                    lineTo(startX + iconSize, centerY)
-                    lineTo(startX + iconSize * 0.5f, centerY + iconSize * 0.5f)
-                    lineTo(startX, centerY)
-                    close()
+                MarkerKind.HORIZON_AIRPORT -> {
+                    // Sleek forward-pointing flight arrow glyph
+                    val path = Path().apply {
+                        moveTo(startX + iconSize, centerY)
+                        lineTo(startX + iconSize * 0.15f, centerY - iconSize * 0.45f)
+                        lineTo(startX + iconSize * 0.35f, centerY)
+                        lineTo(startX + iconSize * 0.15f, centerY + iconSize * 0.45f)
+                        close()
+                    }
+                    canvas.drawPath(path, iconPaint)
                 }
-                canvas.drawPath(path, iconPaint)
-            } else {
-                canvas.drawCircle(startX + iconSize * 0.5f, centerY, iconSize * 0.44f, iconPaint)
+                MarkerKind.HORIZON_LANDMARK -> {
+                    // Crisp monument square/star glyph
+                    val s = iconSize * 0.42f
+                    canvas.drawRect(
+                        startX + iconSize * 0.5f - s,
+                        centerY - s,
+                        startX + iconSize * 0.5f + s,
+                        centerY + s,
+                        iconPaint
+                    )
+                }
+                MarkerKind.QIBLA, MarkerKind.BACKTRACK_START -> {
+                    val path = Path().apply {
+                        moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.5f)
+                        lineTo(startX + iconSize, centerY)
+                        lineTo(startX + iconSize * 0.5f, centerY + iconSize * 0.5f)
+                        lineTo(startX, centerY)
+                        close()
+                    }
+                    canvas.drawPath(path, iconPaint)
+                }
+                else -> {
+                    canvas.drawCircle(startX + iconSize * 0.5f, centerY, iconSize * 0.44f, iconPaint)
+                }
             }
 
             val fmName = namePaint.fontMetrics

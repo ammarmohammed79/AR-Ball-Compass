@@ -172,6 +172,10 @@ object GeoMath {
         customWaypoints: List<CustomWaypoint> = emptyList(),
         showMountainPeaks: Boolean = false,
         peaks: List<CityLocation> = emptyList(),
+        showLandmarks: Boolean = false,
+        landmarks: List<CityLocation> = emptyList(),
+        showAirports: Boolean = false,
+        airports: List<CityLocation> = emptyList(),
         observerAltitudeMeters: Double = 0.0,
         truePeakElevation: Boolean = true,
         backtrackStart: BacktrackPoint? = null,
@@ -299,15 +303,55 @@ object GeoMath {
                 .forEach { horizonCandidates.add(it) }
         }
 
+        if (showLandmarks && landmarks.isNotEmpty()) {
+            landmarks.asSequence()
+                .filter { it.name.lowercase(Locale.US) !in trackedKeys }
+                .map { lm ->
+                    ResolvedCityMarker(
+                        city = lm,
+                        trueBearingDeg = initialBearingDeg(userLat, userLon, lm.latitude, lm.longitude),
+                        distanceKm = distanceKm(userLat, userLon, lm.latitude, lm.longitude),
+                        isTrackedTarget = false,
+                        kind = MarkerKind.HORIZON_LANDMARK
+                    )
+                }
+                .filter { it.distanceKm in 0.5..horizonRangeKm }
+                .forEach { horizonCandidates.add(it) }
+        }
+
+        if (showAirports && airports.isNotEmpty()) {
+            airports.asSequence()
+                .filter { it.name.lowercase(Locale.US) !in trackedKeys }
+                .map { ap ->
+                    ResolvedCityMarker(
+                        city = ap,
+                        trueBearingDeg = initialBearingDeg(userLat, userLon, ap.latitude, ap.longitude),
+                        distanceKm = distanceKm(userLat, userLon, ap.latitude, ap.longitude),
+                        isTrackedTarget = false,
+                        kind = MarkerKind.HORIZON_AIRPORT
+                    )
+                }
+                .filter { it.distanceKm in 0.5..horizonRangeKm }
+                .forEach { horizonCandidates.add(it) }
+        }
+
         val topPeaks = horizonCandidates
             .filter { it.kind == MarkerKind.HORIZON_PEAK }
             .sortedBy { it.distanceKm }
             .take(5)
-        val topPeakKeys = topPeaks.map { it.city.name }.toSet()
-        val remainingHorizon = horizonCandidates
-            .filterNot { it.kind == MarkerKind.HORIZON_PEAK && it.city.name in topPeakKeys }
+        val topLandmarks = horizonCandidates
+            .filter { it.kind == MarkerKind.HORIZON_LANDMARK }
             .sortedBy { it.distanceKm }
-        val horizonSorted = (topPeaks + remainingHorizon).take(maxHorizonCities)
+            .take(4)
+        val topAirports = horizonCandidates
+            .filter { it.kind == MarkerKind.HORIZON_AIRPORT }
+            .sortedBy { it.distanceKm }
+            .take(3)
+        val featuredKeys = (topPeaks + topLandmarks + topAirports).map { it.city.name }.toSet()
+        val remainingHorizon = horizonCandidates
+            .filterNot { it.city.name in featuredKeys }
+            .sortedBy { it.distanceKm }
+        val horizonSorted = (topPeaks + topLandmarks + topAirports + remainingHorizon).take(maxHorizonCities)
 
         val result = mutableListOf<ResolvedCityMarker>()
         val placed = mutableListOf<PlacedPillBox>()
@@ -435,5 +479,80 @@ object GeoMath {
     fun estimateObjectHeightMeters(distanceMeters: Double, pitchDeg: Float): Double {
         val clamped = pitchDeg.coerceIn(-85f, 85f)
         return distanceMeters * tan(Math.toRadians(clamped.toDouble()))
+    }
+
+    /**
+     * Projects a 3D spherical ENU point (azimuth, elevation, radius) through a column-major
+     * 4x4 OpenGL MVP matrix into 2D screen pixel coordinates (top-left origin).
+     * Returns null if the point lies behind the camera or outside clip bounds.
+     */
+    fun projectSpherePointToScreen(
+        azimuthDeg: Float,
+        elevationDeg: Float,
+        radius: Float,
+        columnMajorMvp: FloatArray,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ): Pair<Float, Float>? {
+        if (columnMajorMvp.size < 16 || viewportWidth <= 0 || viewportHeight <= 0) return null
+        val p = OrientationMath.sphericalEnuToCartesian(azimuthDeg, elevationDeg, radius)
+        val x = p[0]
+        val y = p[1]
+        val z = p[2]
+
+        // Column-major matrix * vec4(x, y, z, 1)
+        val clipX = columnMajorMvp[0] * x + columnMajorMvp[4] * y + columnMajorMvp[8] * z + columnMajorMvp[12]
+        val clipY = columnMajorMvp[1] * x + columnMajorMvp[5] * y + columnMajorMvp[9] * z + columnMajorMvp[13]
+        val clipZ = columnMajorMvp[2] * x + columnMajorMvp[6] * y + columnMajorMvp[10] * z + columnMajorMvp[14]
+        val clipW = columnMajorMvp[3] * x + columnMajorMvp[7] * y + columnMajorMvp[11] * z + columnMajorMvp[15]
+
+        if (clipW <= 0.05f) return null
+        val ndcX = clipX / clipW
+        val ndcY = clipY / clipW
+        val ndcZ = clipZ / clipW
+        if (ndcZ < -1f || ndcZ > 1f || ndcX < -1.15f || ndcX > 1.15f || ndcY < -1.15f || ndcY > 1.15f) {
+            return null
+        }
+
+        val screenX = (ndcX * 0.5f + 0.5f) * viewportWidth
+        val screenY = (1f - (ndcY * 0.5f + 0.5f)) * viewportHeight
+        return screenX to screenY
+    }
+
+    /**
+     * Finds the closest visible 3D marker pill to a user screen tap within [maxHitRadiusPx].
+     */
+    fun findNearestTappedMarker(
+        tapX: Float,
+        tapY: Float,
+        markers: List<ResolvedCityMarker>,
+        labelRadius: Float,
+        columnMajorMvp: FloatArray,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        maxHitRadiusPx: Float = 96f
+    ): ResolvedCityMarker? {
+        var best: ResolvedCityMarker? = null
+        var bestDistSq = maxHitRadiusPx * maxHitRadiusPx
+
+        for (marker in markers) {
+            val pt = projectSpherePointToScreen(
+                azimuthDeg = marker.trueBearingDeg,
+                elevationDeg = marker.elevationDeg,
+                radius = labelRadius,
+                columnMajorMvp = columnMajorMvp,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight
+            ) ?: continue
+            // Elliptical hit area matching horizontal pill shape (wider horizontally than vertically)
+            val dx = (tapX - pt.first) * 0.65f
+            val dy = (tapY - pt.second) * 1.15f
+            val dSq = dx * dx + dy * dy
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq
+                best = marker
+            }
+        }
+        return best
     }
 }
