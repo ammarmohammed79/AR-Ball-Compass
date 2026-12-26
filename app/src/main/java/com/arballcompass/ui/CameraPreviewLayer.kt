@@ -5,33 +5,50 @@ import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.arballcompass.gl.SphereCompassGLView
 import com.arballcompass.sensor.OrientationMath
 
+data class CameraCapabilities(
+    val hasFlashUnit: Boolean = false,
+    val maxZoomRatio: Float = 4f,
+    val minExposureIndex: Int = 0,
+    val maxExposureIndex: Int = 0,
+    val exposureStepEv: Float = 0.5f
+)
+
 /**
  * Headless CameraX binder that streams the live rear camera directly into
  * SphereCompassGLView's OpenGL ES 3.0 SurfaceTexture (GL_TEXTURE_EXTERNAL_OES),
- * guaranteeing zero black-screen Z-order issues across all Android devices.
- *
- * Also reads physical rear lens optics to report portrait vertical FOV for accurate AR alignment.
+ * with real-time Zoom, Torch (Flashlight), and Exposure Compensation (EV) control.
  */
 @OptIn(ExperimentalCamera2Interop::class)
 @Composable
 fun CameraPreviewLayer(
     glView: SphereCompassGLView,
     surfaceGeneration: Int,
-    onVerticalFovDetected: (Float?) -> Unit
+    zoomRatio: Float,
+    torchEnabled: Boolean,
+    exposureIndex: Int,
+    onVerticalFovDetected: (Float?) -> Unit,
+    onCapabilitiesDetected: (CameraCapabilities) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
 
     DisposableEffect(lifecycleOwner, glView, surfaceGeneration) {
         if (surfaceGeneration <= 0) {
@@ -69,6 +86,24 @@ fun CameraPreviewLayer(
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview
                 )
+                boundCamera = camera
+
+                val zoomState = camera.cameraInfo.zoomState.value
+                val expState = camera.cameraInfo.exposureState
+                val expRange = expState.exposureCompensationRange
+                onCapabilitiesDetected(
+                    CameraCapabilities(
+                        hasFlashUnit = camera.cameraInfo.hasFlashUnit(),
+                        maxZoomRatio = (zoomState?.maxZoomRatio ?: 4f).coerceIn(1f, 6f),
+                        minExposureIndex = if (expState.isExposureCompensationSupported) expRange.lower else 0,
+                        maxExposureIndex = if (expState.isExposureCompensationSupported) expRange.upper else 0,
+                        exposureStepEv = if (expState.isExposureCompensationSupported) {
+                            expState.exposureCompensationStep.toFloat()
+                        } else {
+                            0.5f
+                        }
+                    )
+                )
 
                 val camera2Info = Camera2CameraInfo.from(camera.cameraInfo)
                 val focalLengths = camera2Info.getCameraCharacteristic(
@@ -92,10 +127,39 @@ fun CameraPreviewLayer(
 
         onDispose {
             disposed = true
+            boundCamera = null
             runCatching { boundProvider?.unbindAll() }
             glView.queueEvent {
                 glView.sphereRenderer.releaseCameraSurface()
             }
+        }
+    }
+
+    // Apply live zoom ratio
+    LaunchedEffect(boundCamera, zoomRatio) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        val maxZ = (cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 4f).coerceAtLeast(1f)
+        runCatching { cam.cameraControl.setZoomRatio(zoomRatio.coerceIn(1f, maxZ)) }
+    }
+
+    // Apply live Torch (flashlight) state
+    LaunchedEffect(boundCamera, torchEnabled) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        if (cam.cameraInfo.hasFlashUnit()) {
+            runCatching { cam.cameraControl.enableTorch(torchEnabled) }
+        }
+    }
+
+    // Apply live Exposure Compensation (EV) index
+    LaunchedEffect(boundCamera, exposureIndex) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        val expState = cam.cameraInfo.exposureState
+        if (expState.isExposureCompensationSupported) {
+            val clamped = exposureIndex.coerceIn(
+                expState.exposureCompensationRange.lower,
+                expState.exposureCompensationRange.upper
+            )
+            runCatching { cam.cameraControl.setExposureCompensationIndex(clamped) }
         }
     }
 }

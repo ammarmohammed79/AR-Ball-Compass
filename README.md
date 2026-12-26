@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Augmented Reality 3D Spherical Compass for Android</strong><br/>
-  Step inside a live 3D compass sphere rendered directly over your rear camera horizon — powered by hardware orientation sensors, GPS declination, Sun &amp; Moon AR path, Qibla AR, Horizon Cities &amp; Peaks, Custom Waypoints, Mini Radar, Clinometer, and AR Snapshots.
+  Step inside a live 3D compass sphere rendered directly over your rear camera horizon — powered by hardware orientation sensors, GPS declination, vivid Sun &amp; Moon AR ribbons, Polaris &amp; bright stars, Qibla AR, Smart Anti-Overlap Cities &amp; True-Elevation Peaks (English &amp; Arabic), Pinch-to-Zoom FOV Sync, Offline Backtrack Trail, GPX/KML, Flat-Table Bubble Compass, and AR Snapshots.
 </p>
 
 <p align="center">
@@ -26,26 +26,22 @@
 
 ## Features
 
-- **Unified CameraX + OpenGL ES 3.0 AR Engine**: Live rear camera stream rendered directly into OpenGL ES (`GL_TEXTURE_EXTERNAL_OES`) behind the 3D interior compass sphere with automatic vertical FOV matching and zero black-screen compositing glitches.
-- **Sensor-Driven 360° Motion**: Hardware `TYPE_ROTATION_VECTOR` (with Accelerometer + Magnetometer fallback) smoothed via **Quaternion SLERP** — look 360° around, straight up to **Zenith (+90°)**, or straight down to **Nadir (-90°)**.
-- **True North & Magnetic North**: Instant switching between **True North** (live GPS magnetic declination via `GeomagneticField`) and **Magnetic North**, complete with smooth sphere animation and secondary `MN`/`TN` indicator.
-- **Horizon Cities & Mountain Peaks**: Shows surrounding cities and famous mountain summits (with elevations) along the real horizon within your configurable distance range (`50 km – 5,000 km`, default `600 km`), backed by a 230+ offline regional & global database with anti-overlap elevation staggering.
-- **Target City Sight Lines**: Enter one or more city or peak names in Settings (instant offline autocomplete + Android Geocoder worldwide fallback) to draw a bold **straight 3D sight-line** extending directly from you to each destination with its live distance.
-- **Qibla AR Mode**: One-tap emerald straight 3D sight-line toward the Kaaba (`21.4225° N, 39.8262° E`) with live distance and haptic target lock.
-- **Sun & Moon AR Path**: Real-time astronomical ephemeris engine projecting today's 3D solar arc (sunrise → solar noon → sunset) plus live Sun altitude and Moon illumination percentage inside the sphere.
-- **Custom Saved Waypoints**: Pin your current GPS spot (`Parked Car`, `Camp`, `Meeting Point`) or enter custom coordinates to get a straight 3D return line with meter/km distance.
-- **Off-Screen Target Arrows & Mini 360° Polar Radar**: Left/right edge directional arrows guide you toward off-screen targets, while the compact rotating radar plots your FOV cone and all markers at a glance.
-- **Haptic Target Lock-On & EMF (µT) Interference Alert**: Tactile click + glowing reticle when aligned with Qibla, a tracked city, or a waypoint, plus live magnetic field readout (`µT`) warning of nearby metallic interference.
-- **Clinometer & Height Estimator**: Measure terrain slope (`°` and grade `%`), check roll balance with a live bubble level, and estimate building/mountain height from distance.
-- **AR Photo Snapshot**: Capture the live camera horizon merged with the 3D compass sphere and stamped telemetry directly to your Gallery (`Pictures/AR Ball Compass`).
-- **Light / White & Night-Vision Red Modes**: Clean Material 3 Light/White UI with backgroundless uniform-font HUD telemetry, plus a low-glare **Night-Vision Red** mode for desert & stargazing use.
+- **Unified CameraX + OpenGL ES 3.0 AR Engine**: Live rear camera stream rendered directly into OpenGL ES (`GL_TEXTURE_EXTERNAL_OES`) behind the 3D interior compass sphere, with **Pinch-to-Zoom (`1x–4x`) + Dynamic Optical FOV Sync**, **Torch (Flashlight)**, **Exposure (`EV`) Slider**, and **Digital Sky / 30 FPS Battery Saver Eco Mode**.
+- **Sensor-Driven 360° Motion & Flat-Table Compass**: Hardware `TYPE_ROTATION_VECTOR` smoothed via **Quaternion SLERP** — look 360° around, straight up to **Zenith (+90°)**, or lay the phone flat for an automatic **Flat-Table Compass & 2-Axis Bubble Level**.
+- **Smart Anti-Overlap Horizon Cities & True 3D Peak Elevation**: Content-fitted compact pills with a strict 2D angular decluttering engine so labels never overlap, **English or Arabic city & peak names** (`English` / `العربية`), and real physical elevation angles for tall mountain peaks accounting for Earth curvature and refraction.
+- **Vivid Sun & Moon AR Paths + Sunrise/Sunset & Golden Hour**: Bold 3D glowing ribbons for both the 24-hour **Sun** and **Moon** diurnal arcs, hourly markers, live Sun altitude, Moon phase %, **Sunrise/Sunset horizon markers**, and a **Golden Hour** indicator.
+- **Polaris & Bright Stars Night-Sky Overlay**: Real-time astronomical positions for **Polaris (North Star)**, 25+ brightest navigational stars (English & Arabic names), and key constellations (Big Dipper, Cassiopeia, Orion).
+- **Qibla AR Mode, Target City Sight Lines & Custom Waypoints**: Bold 3D ribbon sight-lines toward the **Kaaba**, any typed cities/peaks (English or Arabic), and saved waypoints — plus **Share-to-Compass** support for **Google Maps / WhatsApp / `geo:`** links and **GPX / KML Import & Export**.
+- **Offline Backtrack Trail & Bearing Lock (`A ↔ B` Angle)**: Record GPS breadcrumbs offline to project a 3D return path to your start point, or lock a reference bearing `A` to measure live angular delta to `B`.
+- **Unified Top-Left Backgroundless Telemetry + Advanced Units**: Clean uniform-font HUD stacked on the top-left with **True/Magnetic North**, **Altitude**, **GPS Coordinates**, **Declination**, **EMF (`µT`)**, **Kilometers / Miles / Nautical Miles (`NM`)**, and **Degrees (`360°`) / NATO Mils (`6400`)**.
+- **Interactive 3D Figure-8 Calibration, Clinometer, Mini Radar, AR Photo Capture, App Shortcuts & Quick Settings Tile**: Full field-ready navigation toolkit in Light/White or Night-Vision Red, with optional English/Arabic interface toggle.
 
 ## Installation
 
 ### Via Komi Store (Recommended)
 1. Open **Komi Store** on Android.
 2. Search for **AR Ball Compass** (`ammarmohammed79/AR-Ball-Compass`).
-3. Tap **Install latest** to install and receive updates directly from GitHub Releases.
+3. Tap **Install latest** to install and receive automatic updates directly from GitHub Releases.
 
 ### Direct APK Download
 1. Download the latest signed `AR-Ball-Compass-v*.apk` from [Releases](https://github.com/ammarmohammed79/AR-Ball-Compass/releases/latest).

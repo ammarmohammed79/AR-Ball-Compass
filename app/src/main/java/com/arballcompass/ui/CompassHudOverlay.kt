@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,20 +18,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,9 +58,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arballcompass.geo.CelestialMath
+import com.arballcompass.geo.GeoMath
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.EmfStatus
@@ -77,20 +88,38 @@ private val TopHudUniformFontSize = 12.sp
 
 /**
  * AR Heads-Up Display overlaid above the unified OpenGL ES 3.0 Camera + 3D Sphere surface.
- * Preserves backgroundless uniform 12.sp top-left & top-right telemetry (including Altitude & EMF µT),
- * while integrating Off-Screen Target Arrows, Mini 360° Polar Radar, Qibla quick toggle,
- * Save Waypoint pin, Clinometer, AR Photo Capture, and Haptic Lock-On feedback.
+ * All primary telemetry (Compass Heading, North Mode, EMF/Sensor, Elevation/Roll, Altitude,
+ * GPS Coordinates, and Magnetic Declination) is cleanly stacked in the top-left corner
+ * with zero background and uniform 12.sp sizing (except the large compass degrees).
  */
 @Composable
 fun CompassHudOverlay(
     uiState: CompassUiState,
     settings: CompassSettings,
     visibleMarkers: List<ResolvedCityMarker>,
+    celestialSnapshot: CelestialMath.CelestialSnapshot?,
     hasCameraPermission: Boolean,
     hasLocationPermission: Boolean,
+    cameraCapabilities: CameraCapabilities,
+    zoomRatio: Float,
+    torchEnabled: Boolean,
+    showExposureBar: Boolean,
+    exposureIndex: Int,
+    lockedBearingA: Float?,
+    lockedBearingB: Float?,
+    isBacktrackRecording: Boolean,
+    backtrackDistanceKm: Double,
     statusMessage: String?,
     onToggleNorthMode: () -> Unit,
     onToggleArCamera: () -> Unit,
+    onCycleZoom: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onToggleExposureBar: () -> Unit,
+    onExposureChanged: (Int) -> Unit,
+    onToggleBearingLock: () -> Unit,
+    onCaptureBearingB: () -> Unit,
+    onClearBearingLock: () -> Unit,
+    onToggleBacktrack: () -> Unit,
     onToggleQibla: () -> Unit,
     onToggleClinometer: () -> Unit,
     onOpenSaveWaypoint: () -> Unit,
@@ -102,6 +131,7 @@ fun CompassHudOverlay(
 ) {
     val isLiveCamera = settings.arCameraEnabled && hasCameraPermission
     val nightRed = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
+    val appLang = settings.appLanguage
     val accent = MaterialTheme.colorScheme.primary
 
     val primaryHudTextColor = when {
@@ -126,6 +156,7 @@ fun CompassHudOverlay(
             azimuthDeg = uiState.displayAzimuthDeg,
             pitchDeg = uiState.pitchDeg,
             rollDeg = uiState.rollDeg,
+            angleUnit = settings.angleUnit,
             lockedTarget = uiState.lockedTarget,
             accentColor = when {
                 nightRed -> NightRedInk
@@ -143,6 +174,7 @@ fun CompassHudOverlay(
                 cameraTrueAzimuthDeg = uiState.trueAzimuthDeg,
                 markers = visibleMarkers,
                 distanceUnit = settings.distanceUnit,
+                cityNameLanguage = settings.cityNameLanguage,
                 nightRed = nightRed,
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -150,7 +182,8 @@ fun CompassHudOverlay(
             )
         }
 
-        // 3. Top-Left & Top-Right Backgroundless Uniform 12.sp Telemetry Layer
+        // 3. Top Header: ALL telemetry stacked cleanly on the Top-Left (uniform 12.sp, backgroundless)
+        //    + compact contextual status badges (Golden Hour / Zoom / Bearing Lock / Backtrack) on Top-Right
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -163,23 +196,7 @@ fun CompassHudOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                TopLeftTelemetry(
-                    uiState = uiState,
-                    settings = settings,
-                    isLiveCamera = isLiveCamera,
-                    nightRed = nightRed,
-                    primaryColor = primaryHudTextColor,
-                    secondaryColor = secondaryHudTextColor,
-                    accentColor = accent,
-                    shadow = hudTextShadow,
-                    onToggleNorthMode = onToggleNorthMode,
-                    onOpenCalibration = onOpenCalibration,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                TopRightTelemetry(
+                TopLeftUnifiedTelemetry(
                     uiState = uiState,
                     settings = settings,
                     isLiveCamera = isLiveCamera,
@@ -187,24 +204,80 @@ fun CompassHudOverlay(
                     hasLocationPermission = hasLocationPermission,
                     primaryColor = primaryHudTextColor,
                     secondaryColor = secondaryHudTextColor,
+                    accentColor = accent,
                     shadow = hudTextShadow,
+                    onToggleNorthMode = onToggleNorthMode,
+                    onOpenCalibration = onOpenCalibration,
                     onRequestPermissions = onRequestPermissions,
                     modifier = Modifier.weight(1f)
                 )
+
+                // Clean top-right corner: only compact contextual badges when active
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isLiveCamera) {
+                        CompactTopBadge(
+                            icon = Icons.Rounded.ZoomIn,
+                            text = String.format(Locale.US, "%.1fx", zoomRatio),
+                            tint = if (zoomRatio > 1.05f) accent else primaryHudTextColor,
+                            nightRed = nightRed,
+                            onClick = onCycleZoom
+                        )
+                    }
+
+                    if (settings.showSunMoonPath && celestialSnapshot != null && celestialSnapshot.goldenHourSummary.isNotBlank()) {
+                        CompactTopBadge(
+                            icon = Icons.Rounded.WbTwilight,
+                            text = celestialSnapshot.goldenHourSummary,
+                            tint = if (celestialSnapshot.isGoldenHour) Color(0xFFF59E0B) else accent,
+                            nightRed = nightRed,
+                            onClick = null
+                        )
+                    }
+
+                    if (isBacktrackRecording) {
+                        CompactTopBadge(
+                            icon = Icons.Rounded.Route,
+                            text = "REC ${GeoMath.formatDistance(backtrackDistanceKm, settings.distanceUnit)}",
+                            tint = Color(0xFFD97706),
+                            nightRed = nightRed,
+                            onClick = onToggleBacktrack
+                        )
+                    }
+
+                    if (lockedBearingA != null) {
+                        BearingLockCard(
+                            currentAzimuthDeg = uiState.displayAzimuthDeg,
+                            lockedBearingA = lockedBearingA,
+                            lockedBearingB = lockedBearingB,
+                            angleUnit = settings.angleUnit,
+                            nightRed = nightRed,
+                            appLang = appLang,
+                            onCaptureB = onCaptureBearingB,
+                            onClear = onClearBearingLock
+                        )
+                    }
+                }
             }
 
             // Status / interference alerts
             if (!uiState.hasSensorSupport) {
                 Spacer(modifier = Modifier.height(6.dp))
                 HudInlineNotice(
-                    text = "Orientation sensors not detected on this device.",
+                    text = AppStrings.pick(appLang, "Orientation sensors not detected on this device.", "لم يتم العثور على حساسات الاتجاه."),
                     color = NorthRed,
                     shadow = hudTextShadow
                 )
             } else if (uiState.emfStatus == EmfStatus.INTERFERENCE) {
                 Spacer(modifier = Modifier.height(4.dp))
                 HudInlineNotice(
-                    text = "Magnetic interference detected (${uiState.magneticFieldMicroTesla.roundToInt()} µT) — move away from metal",
+                    text = AppStrings.pick(
+                        appLang,
+                        "Magnetic interference (${uiState.magneticFieldMicroTesla.roundToInt()} µT) — tap to calibrate",
+                        "تشويش مغناطيسي (${uiState.magneticFieldMicroTesla.roundToInt()} µT) — اضغط للمعايرة"
+                    ),
                     color = if (nightRed) NightRedInk else Color(0xFFFDE047),
                     shadow = hudTextShadow,
                     onClick = onOpenCalibration
@@ -213,9 +286,9 @@ fun CompassHudOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
                 HudInlineNotice(
                     text = if (hasLocationPermission) {
-                        "Acquiring GPS fix for True North (using Magnetic temporarily)"
+                        AppStrings.pick(appLang, "Acquiring GPS fix for True North...", "جارٍ تحديد موقع GPS للشمال الحقيقي...")
                     } else {
-                        "Tap to enable GPS for True North, Cities & Altitude"
+                        AppStrings.pick(appLang, "Tap to enable GPS for True North & Cities", "اضغط لتفعيل GPS للشمال الحقيقي والمدن")
                     },
                     color = if (nightRed) NightRedInk else if (isLiveCamera) Color(0xFFFDE047) else WarnAmber,
                     shadow = hudTextShadow,
@@ -224,16 +297,15 @@ fun CompassHudOverlay(
             }
         }
 
-        // 4. Bottom Interactive Dock: Clinometer + Radar + Quick Actions + Main Bar
+        // 4. Bottom Interactive Dock: Toast + EV Slider + Clinometer + Radar & Tools + Main Bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Optional transient toast/confirmation pill (e.g. "AR Photo saved to Gallery")
             if (statusMessage != null) {
                 Box(
                     modifier = Modifier
@@ -253,20 +325,33 @@ fun CompassHudOverlay(
                 }
             }
 
-            // Optional Clinometer & Height Estimator panel
+            if (showExposureBar && isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
+                ExposureSliderBar(
+                    exposureIndex = exposureIndex,
+                    minIndex = cameraCapabilities.minExposureIndex,
+                    maxIndex = cameraCapabilities.maxExposureIndex,
+                    stepEv = cameraCapabilities.exposureStepEv,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onExposureChanged = onExposureChanged,
+                    onClose = onToggleExposureBar
+                )
+            }
+
             if (settings.showClinometer) {
                 ClinometerPanel(
                     pitchDeg = uiState.pitchDeg,
                     rollDeg = uiState.rollDeg,
                     nightRed = nightRed,
+                    appLang = appLang,
                     onClose = onToggleClinometer
                 )
             }
 
-            // Middle dock row: Mini 360° Polar Radar (left) + Quick AR Tools (right)
+            // Middle dock row: Mini 360° Polar Radar (left) + Horizontally Scrollable Quick AR Tools (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 if (settings.showMiniRadar) {
@@ -274,21 +359,22 @@ fun CompassHudOverlay(
                         cameraTrueAzimuthDeg = uiState.trueAzimuthDeg,
                         markers = visibleMarkers,
                         horizonRangeKm = settings.horizonRangeKm,
+                        zoomRatio = zoomRatio,
                         nightRed = nightRed
                     )
-                } else {
-                    Spacer(modifier = Modifier.size(1.dp))
                 }
 
-                // Compact horizontal quick tools row: Qibla, Pin Waypoint, Clinometer, AR Photo
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     QuickRoundToolButton(
                         icon = Icons.Rounded.Explore,
-                        contentDescription = "Qibla AR Mode",
-                        label = "Qibla",
+                        contentDescription = "Qibla",
+                        label = AppStrings.pick(appLang, "Qibla", "قبلة"),
                         active = settings.qiblaModeEnabled,
                         activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
                         nightRed = nightRed,
@@ -297,16 +383,56 @@ fun CompassHudOverlay(
                     QuickRoundToolButton(
                         icon = Icons.Rounded.AddLocationAlt,
                         contentDescription = "Save Waypoint",
-                        label = "Pin",
+                        label = AppStrings.pick(appLang, "Pin", "موقع"),
                         active = settings.customWaypoints.isNotEmpty(),
                         activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
                         nightRed = nightRed,
                         onClick = onOpenSaveWaypoint
                     )
                     QuickRoundToolButton(
+                        icon = Icons.Rounded.Route,
+                        contentDescription = "Backtrack Trail",
+                        label = AppStrings.pick(appLang, "Trail", "مسار"),
+                        active = isBacktrackRecording,
+                        activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                        nightRed = nightRed,
+                        onClick = onToggleBacktrack
+                    )
+                    QuickRoundToolButton(
+                        icon = if (lockedBearingA != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        contentDescription = "Bearing Lock",
+                        label = AppStrings.pick(appLang, "Hold", "قفل"),
+                        active = lockedBearingA != null,
+                        activeColor = if (nightRed) NightRedInk else accent,
+                        nightRed = nightRed,
+                        onClick = onToggleBearingLock
+                    )
+                    if (isLiveCamera && cameraCapabilities.hasFlashUnit) {
+                        QuickRoundToolButton(
+                            icon = if (torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                            contentDescription = "Torch",
+                            label = AppStrings.pick(appLang, "Torch", "فلاش"),
+                            active = torchEnabled,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
+                            nightRed = nightRed,
+                            onClick = onToggleTorch
+                        )
+                    }
+                    if (isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Brightness6,
+                            contentDescription = "Exposure",
+                            label = "EV",
+                            active = showExposureBar || exposureIndex != 0,
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            onClick = onToggleExposureBar
+                        )
+                    }
+                    QuickRoundToolButton(
                         icon = Icons.Rounded.Straighten,
                         contentDescription = "Clinometer",
-                        label = "Slope",
+                        label = AppStrings.pick(appLang, "Slope", "ميل"),
                         active = settings.showClinometer,
                         activeColor = if (nightRed) NightRedInk else accent,
                         nightRed = nightRed,
@@ -314,8 +440,8 @@ fun CompassHudOverlay(
                     )
                     QuickRoundToolButton(
                         icon = Icons.Rounded.PhotoCamera,
-                        contentDescription = "Capture AR Photo",
-                        label = "Snap",
+                        contentDescription = "AR Photo",
+                        label = AppStrings.pick(appLang, "Snap", "صورة"),
                         active = false,
                         activeColor = if (nightRed) NightRedInk else accent,
                         nightRed = nightRed,
@@ -332,7 +458,13 @@ fun CompassHudOverlay(
             ) {
                 LightHudControlButton(
                     icon = if (isLiveCamera) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                    label = if (settings.arCameraEnabled) "AR Camera" else if (nightRed) "Night Sphere" else "Light Sphere",
+                    label = if (settings.arCameraEnabled) {
+                        AppStrings.pick(appLang, "AR Camera", "كاميرا AR")
+                    } else if (nightRed) {
+                        AppStrings.pick(appLang, "Night Sky", "سماء ليلية")
+                    } else {
+                        AppStrings.pick(appLang, "Digital Sky", "سماء رقمية")
+                    },
                     highlighted = isLiveCamera,
                     accentColor = if (nightRed) NightRedInk else accent,
                     nightRed = nightRed,
@@ -347,7 +479,7 @@ fun CompassHudOverlay(
 
                 LightHudControlButton(
                     icon = Icons.Rounded.Tune,
-                    label = "Calibrate",
+                    label = AppStrings.pick(appLang, "Calibrate", "معايرة"),
                     highlighted = uiState.accuracy == SensorAccuracy.LOW ||
                         uiState.accuracy == SensorAccuracy.UNRELIABLE,
                     accentColor = if (nightRed) NightRedInk else WarnAmber,
@@ -357,7 +489,7 @@ fun CompassHudOverlay(
 
                 LightHudControlButton(
                     icon = Icons.Rounded.Settings,
-                    label = "Settings",
+                    label = AppStrings.pick(appLang, "Settings", "الإعدادات"),
                     highlighted = false,
                     accentColor = if (nightRed) NightRedInk else accent,
                     nightRed = nightRed,
@@ -368,22 +500,33 @@ fun CompassHudOverlay(
     }
 }
 
+/**
+ * Unified Top-Left Telemetry Stack:
+ * Displays App Title, Large Compass Heading, North Mode, Sensor/EMF,
+ * followed directly below by Elevation/Roll, Altitude, GPS Latitude/Longitude, and Declination —
+ * all backgroundless and using uniform 12.sp text size (except the large compass degrees).
+ */
 @Composable
-private fun TopLeftTelemetry(
+private fun TopLeftUnifiedTelemetry(
     uiState: CompassUiState,
     settings: CompassSettings,
     isLiveCamera: Boolean,
     nightRed: Boolean,
+    hasLocationPermission: Boolean,
     primaryColor: Color,
     secondaryColor: Color,
     accentColor: Color,
     shadow: Shadow,
     onToggleNorthMode: () -> Unit,
     onOpenCalibration: () -> Unit,
+    onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val headingInt = uiState.displayAzimuthDeg.roundToInt() % 360
+    val loc = uiState.location
+    val pitchInt = uiState.pitchDeg.roundToInt()
+    val rollInt = uiState.rollDeg.roundToInt()
     val isTrue = settings.northMode == NorthMode.TRUE_NORTH
+
     val modeColor = when {
         nightRed -> NightRedInk
         isTrue && isLiveCamera -> Color(0xFF4ADE80)
@@ -404,6 +547,13 @@ private fun TopLeftTelemetry(
         uiState.emfStatus == EmfStatus.WEAK -> if (isLiveCamera) Color(0xFFFBBF24) else WarnAmber
         else -> secondaryColor
     }
+    val gpsColor = when {
+        nightRed -> NightRedInk
+        loc.hasFix && isLiveCamera -> Color(0xFF4ADE80)
+        loc.hasFix -> GpsGreen
+        isLiveCamera -> Color(0xFFFBBF24)
+        else -> WarnAmber
+    }
 
     Column(
         modifier = modifier,
@@ -423,13 +573,13 @@ private fun TopLeftTelemetry(
 
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = String.format(Locale.US, "%03d°", headingInt),
+                text = GeoMath.formatHeading(uiState.displayAzimuthDeg, settings.angleUnit),
                 style = TextStyle(
                     color = primaryColor,
-                    fontSize = 38.sp,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    lineHeight = 40.sp,
+                    lineHeight = 38.sp,
                     shadow = shadow
                 )
             )
@@ -443,11 +593,11 @@ private fun TopLeftTelemetry(
                         isLiveCamera -> Color(0xFF7DD3FC)
                         else -> accentColor
                     },
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold,
                     shadow = shadow
                 ),
-                modifier = Modifier.padding(bottom = 4.dp)
+                modifier = Modifier.padding(bottom = 3.dp)
             )
         }
 
@@ -459,7 +609,7 @@ private fun TopLeftTelemetry(
                 imageVector = Icons.Rounded.Explore,
                 contentDescription = "Toggle North Mode",
                 tint = modeColor,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(13.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
@@ -501,140 +651,147 @@ private fun TopLeftTelemetry(
                 )
             )
         }
-    }
-}
 
-@Composable
-private fun TopRightTelemetry(
-    uiState: CompassUiState,
-    settings: CompassSettings,
-    isLiveCamera: Boolean,
-    nightRed: Boolean,
-    hasLocationPermission: Boolean,
-    primaryColor: Color,
-    secondaryColor: Color,
-    shadow: Shadow,
-    onRequestPermissions: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val loc = uiState.location
-    val pitchInt = uiState.pitchDeg.roundToInt()
-    val rollInt = uiState.rollDeg.roundToInt()
-    val gpsColor = when {
-        nightRed -> NightRedInk
-        loc.hasFix && isLiveCamera -> Color(0xFF4ADE80)
-        loc.hasFix -> GpsGreen
-        isLiveCamera -> Color(0xFFFBBF24)
-        else -> WarnAmber
-    }
-
-    Column(
-        modifier = modifier.clickable(enabled = !hasLocationPermission, onClick = onRequestPermissions),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = String.format(Locale.US, "EL %+d°  •  ROLL %+d°", pitchInt, rollInt),
-            style = TextStyle(
-                color = primaryColor,
-                fontSize = TopHudUniformFontSize,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.End,
-                shadow = shadow
-            )
-        )
-
-        Text(
-            text = if (loc.hasFix) {
-                "ALT ${OrientationMath.formatAltitude(loc.altitudeMeters, settings.altitudeUnit)}"
-            } else {
-                "ALT --"
-            },
-            style = TextStyle(
-                color = primaryColor,
-                fontSize = TopHudUniformFontSize,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.End,
-                shadow = shadow
-            )
-        )
-
-        if (loc.hasFix) {
+        // Former Top-Right Telemetry — now stacked neatly directly BELOW Top-Left telemetry
+        Column(
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .clickable(enabled = !hasLocationPermission, onClick = onRequestPermissions),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = OrientationMath.formatCoordinate(loc.latitude, true, settings.coordinateFormat),
+                text = String.format(Locale.US, "EL %+d°  •  ROLL %+d°", pitchInt, rollInt),
                 style = TextStyle(
-                    color = secondaryColor,
+                    color = primaryColor,
                     fontSize = TopHudUniformFontSize,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.End,
                     shadow = shadow
                 )
             )
+
             Text(
-                text = OrientationMath.formatCoordinate(loc.longitude, false, settings.coordinateFormat),
+                text = if (loc.hasFix) {
+                    "ALT ${OrientationMath.formatAltitude(loc.altitudeMeters, settings.altitudeUnit)}"
+                } else {
+                    "ALT --"
+                },
                 style = TextStyle(
-                    color = secondaryColor,
+                    color = primaryColor,
                     fontSize = TopHudUniformFontSize,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.End,
                     shadow = shadow
                 )
             )
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.GpsNotFixed,
-                    contentDescription = "GPS Searching",
-                    tint = gpsColor,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+
+            if (loc.hasFix) {
                 Text(
-                    text = if (hasLocationPermission) "GPS SEARCHING..." else "ENABLE GPS",
+                    text = OrientationMath.formatCoordinate(loc.latitude, true, settings.coordinateFormat),
                     style = TextStyle(
-                        color = gpsColor,
+                        color = secondaryColor,
                         fontSize = TopHudUniformFontSize,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        shadow = shadow
+                    )
+                )
+                Text(
+                    text = OrientationMath.formatCoordinate(loc.longitude, false, settings.coordinateFormat),
+                    style = TextStyle(
+                        color = secondaryColor,
+                        fontSize = TopHudUniformFontSize,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        shadow = shadow
+                    )
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.GpsNotFixed,
+                        contentDescription = "GPS Searching",
+                        tint = gpsColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (hasLocationPermission) "GPS SEARCHING..." else "ENABLE GPS",
+                        style = TextStyle(
+                            color = gpsColor,
+                            fontSize = TopHudUniformFontSize,
+                            fontWeight = FontWeight.Bold,
+                            shadow = shadow
+                        )
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (loc.hasFix) {
+                    Icon(
+                        imageVector = Icons.Rounded.GpsFixed,
+                        contentDescription = "GPS Locked",
+                        tint = gpsColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = if (loc.hasFix) {
+                        "DECL ${OrientationMath.formatDeclination(loc.declinationDegrees)}"
+                    } else {
+                        "DECL --"
+                    },
+                    style = TextStyle(
+                        color = when {
+                            nightRed -> NightRedInk
+                            isLiveCamera -> Color(0xFF7DD3FC)
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        fontSize = TopHudUniformFontSize,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
                         shadow = shadow
                     )
                 )
             }
         }
+    }
+}
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (loc.hasFix) {
-                Icon(
-                    imageVector = Icons.Rounded.GpsFixed,
-                    contentDescription = "GPS Locked",
-                    tint = gpsColor,
-                    modifier = Modifier.size(12.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(
-                text = if (loc.hasFix) {
-                    "DECL ${OrientationMath.formatDeclination(loc.declinationDegrees)}"
-                } else {
-                    "DECL --"
-                },
-                style = TextStyle(
-                    color = when {
-                        nightRed -> NightRedInk
-                        isLiveCamera -> Color(0xFF7DD3FC)
-                        else -> MaterialTheme.colorScheme.primary
-                    },
-                    fontSize = TopHudUniformFontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.End,
-                    shadow = shadow
-                )
-            )
-        }
+@Composable
+private fun CompactTopBadge(
+    icon: ImageVector,
+    text: String,
+    tint: Color,
+    nightRed: Boolean,
+    onClick: (() -> Unit)?
+) {
+    val bg = if (nightRed) NightRedPill else LightSurfacePill
+    val border = if (nightRed) NightRedBorder else LightBorderSubtle
+    val ink = if (nightRed) NightRedInk else InkPrimary
+
+    Row(
+        modifier = Modifier
+            .shadow(3.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(50))
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = text,
+            color = ink,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -643,6 +800,7 @@ private fun CenterArReticle(
     azimuthDeg: Float,
     pitchDeg: Float,
     rollDeg: Float,
+    angleUnit: com.arballcompass.model.AngleUnit,
     lockedTarget: LockedTargetInfo?,
     accentColor: Color,
     textColor: Color,
@@ -651,6 +809,7 @@ private fun CenterArReticle(
 ) {
     val activeColor = when (lockedTarget?.kind) {
         MarkerKind.QIBLA -> Color(0xFF22C55E)
+        MarkerKind.BACKTRACK_START -> Color(0xFFF59E0B)
         MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF818CF8)
         MarkerKind.TRACKED_CITY -> Color(0xFFFB7185)
         else -> accentColor
@@ -676,7 +835,7 @@ private fun CenterArReticle(
         }
 
         Box(
-            modifier = Modifier.size(86.dp),
+            modifier = Modifier.size(84.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -735,12 +894,7 @@ private fun CenterArReticle(
         }
 
         Text(
-            text = String.format(
-                Locale.US,
-                "%03d°  •  EL %+d°",
-                azimuthDeg.roundToInt() % 360,
-                pitchDeg.roundToInt()
-            ),
+            text = "${GeoMath.formatHeading(azimuthDeg, angleUnit)}  •  EL ${String.format(Locale.US, "%+d°", pitchDeg.roundToInt())}",
             style = TextStyle(
                 color = textColor,
                 fontSize = 11.sp,
@@ -781,7 +935,7 @@ private fun QuickRoundToolButton(
             .background(bg)
             .border(if (active) 1.6.dp else 1.dp, border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 9.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
@@ -800,53 +954,6 @@ private fun QuickRoundToolButton(
 }
 
 @Composable
-private fun LightHudControlButton(
-    icon: ImageVector,
-    label: String,
-    highlighted: Boolean,
-    accentColor: Color,
-    nightRed: Boolean,
-    onClick: () -> Unit
-) {
-    val bg = if (nightRed) NightRedPill else LightSurfacePill
-    val borderColor = when {
-        highlighted -> accentColor
-        nightRed -> NightRedBorder
-        else -> LightBorderSubtle
-    }
-    val contentColor = when {
-        highlighted -> accentColor
-        nightRed -> NightRedInk
-        else -> InkPrimary
-    }
-
-    Row(
-        modifier = Modifier
-            .shadow(elevation = 4.dp, shape = RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .border(if (highlighted) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
 private fun HudInlineNotice(
     text: String,
     color: Color,
@@ -854,9 +961,7 @@ private fun HudInlineNotice(
     onClick: (() -> Unit)? = null
 ) {
     Row(
-        modifier = Modifier
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 2.dp),
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -865,15 +970,62 @@ private fun HudInlineNotice(
             tint = color,
             modifier = Modifier.size(14.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = text,
             style = TextStyle(
                 color = color,
-                fontSize = 11.sp,
+                fontSize = TopHudUniformFontSize,
                 fontWeight = FontWeight.SemiBold,
                 shadow = shadow
             )
+        )
+    }
+}
+
+@Composable
+private fun LightHudControlButton(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    accentColor: Color,
+    nightRed: Boolean,
+    onClick: () -> Unit
+) {
+    val bgColor = if (nightRed) NightRedPill else LightSurfacePill
+    val borderColor = when {
+        highlighted -> accentColor
+        nightRed -> NightRedBorder
+        else -> LightBorderSubtle
+    }
+    val contentTint = when {
+        highlighted -> accentColor
+        nightRed -> NightRedInk
+        else -> InkPrimary
+    }
+
+    Row(
+        modifier = Modifier
+            .shadow(elevation = 4.dp, shape = RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(bgColor)
+            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentTint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = contentTint,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

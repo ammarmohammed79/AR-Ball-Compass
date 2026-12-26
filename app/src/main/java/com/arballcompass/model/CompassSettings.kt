@@ -20,6 +20,11 @@ enum class UiVisualMode(val displayName: String) {
     NIGHT_VISION_RED("Night Vision")
 }
 
+enum class AppLanguage(val displayName: String, val nativeLabel: String) {
+    ENGLISH("English", "English"),
+    ARABIC("Arabic", "العربية")
+}
+
 enum class SphereTheme(
     val displayName: String,
     val primaryRgba: FloatArray,
@@ -53,7 +58,11 @@ enum class SphereTheme(
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
     val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val cityNameLanguage: CityNameLanguage = CityNameLanguage.ENGLISH,
     val arCameraEnabled: Boolean = true,
+    val ecoMode30Fps: Boolean = false,
+    val flatCompassAutoSwitch: Boolean = true,
     val gridOpacity: Float = 0.88f,
     val showElevationRings: Boolean = true,
     val showDegreeLabels: Boolean = true,
@@ -64,16 +73,20 @@ data class CompassSettings(
     val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
     val altitudeUnit: AltitudeUnit = AltitudeUnit.METERS,
     val distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
+    val angleUnit: AngleUnit = AngleUnit.DEGREES_360,
     val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
     val showHorizonCities: Boolean = true,
     val showMountainPeaks: Boolean = true,
+    val truePeakElevation: Boolean = true,
     val horizonRangeKm: Float = 600f,
     val trackedCities: List<CityLocation> = emptyList(),
     val qiblaModeEnabled: Boolean = false,
     val showSunMoonPath: Boolean = true,
+    val showStarsOverlay: Boolean = true,
     val showMiniRadar: Boolean = true,
     val showOffScreenArrows: Boolean = true,
     val hapticLockEnabled: Boolean = true,
+    val autoCalibrationPrompt: Boolean = true,
     val showClinometer: Boolean = false,
     val customWaypoints: List<CustomWaypoint> = emptyList()
 )

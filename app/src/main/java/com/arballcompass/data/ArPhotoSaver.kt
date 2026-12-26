@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.arballcompass.geo.GeoMath
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.sensor.OrientationMath
@@ -22,7 +23,7 @@ import kotlin.math.roundToInt
 
 /**
  * Stamps crisp AR Ball Compass telemetry onto a captured OpenGL AR framebuffer
- * (live rear camera + 3D compass sphere + cities + sight-lines) and saves it
+ * (all stacked cleanly in the top-left corner matching the live HUD) and saves it
  * to the device's Pictures/AR Ball Compass gallery folder.
  */
 object ArPhotoSaver {
@@ -48,14 +49,13 @@ object ArPhotoSaver {
         }
         val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 96f * scale
+            textSize = 92f * scale
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setShadowLayer(8f * scale, 0f, 3f * scale, shadowColor)
         }
-        val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 32f * scale
-            textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setShadowLayer(6f * scale, 0f, 2f * scale, shadowColor)
         }
@@ -68,56 +68,56 @@ object ArPhotoSaver {
 
         val padX = 44f * scale
         val topY = 92f * scale
-        val headingInt = uiState.displayAzimuthDeg.roundToInt() % 360
+        val lineGap = 40f * scale
+        val headingStr = GeoMath.formatHeading(uiState.displayAzimuthDeg, settings.angleUnit)
 
-        // Top-Left telemetry stamp
+        // All telemetry cleanly stacked in top-left (matching HUD)
         canvas.drawText("AR BALL COMPASS", padX, topY, titlePaint)
         canvas.drawText(
-            String.format(Locale.US, "%03d° %s", headingInt, uiState.cardinalDirection),
+            "$headingStr ${uiState.cardinalDirection}",
             padX,
-            topY + 96f * scale,
+            topY + 94f * scale,
             headingPaint
         )
-        canvas.drawText(settings.northMode.shortLabel, padX, topY + 144f * scale, titlePaint)
+        var y = topY + 140f * scale
+        canvas.drawText(settings.northMode.shortLabel, padX, y, titlePaint)
+        y += lineGap
 
-        // Top-Right telemetry stamp (Elevation, Altitude, GPS, Declination)
         val loc = uiState.location
-        val lineGap = 42f * scale
-        var ry = topY
         canvas.drawText(
             String.format(Locale.US, "EL %+d° • ROLL %+d°", uiState.pitchDeg.roundToInt(), uiState.rollDeg.roundToInt()),
-            w - padX,
-            ry,
-            rightPaint
+            padX,
+            y,
+            monoPaint
         )
-        ry += lineGap
+        y += lineGap
         val altStr = if (loc.hasFix) {
             "ALT ${OrientationMath.formatAltitude(loc.altitudeMeters, settings.altitudeUnit)}"
         } else {
             "ALT --"
         }
-        canvas.drawText(altStr, w - padX, ry, rightPaint)
+        canvas.drawText(altStr, padX, y, monoPaint)
         if (loc.hasFix) {
-            ry += lineGap
+            y += lineGap
             canvas.drawText(
                 OrientationMath.formatCoordinate(loc.latitude, true, settings.coordinateFormat),
-                w - padX,
-                ry,
-                rightPaint
+                padX,
+                y,
+                monoPaint
             )
-            ry += lineGap
+            y += lineGap
             canvas.drawText(
                 OrientationMath.formatCoordinate(loc.longitude, false, settings.coordinateFormat),
-                w - padX,
-                ry,
-                rightPaint
+                padX,
+                y,
+                monoPaint
             )
-            ry += lineGap
+            y += lineGap
             canvas.drawText(
                 "DECL ${OrientationMath.formatDeclination(loc.declinationDegrees)}",
-                w - padX,
-                ry,
-                rightPaint
+                padX,
+                y,
+                monoPaint
             )
         }
 

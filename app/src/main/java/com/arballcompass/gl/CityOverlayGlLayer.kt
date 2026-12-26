@@ -10,41 +10,53 @@ import android.graphics.Typeface
 import android.opengl.GLES30
 import android.opengl.GLUtils
 import com.arballcompass.geo.GeoMath
+import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.MarkerKind
+import com.arballcompass.model.QiblaReference
 import com.arballcompass.model.ResolvedCityMarker
 import com.arballcompass.sensor.OrientationMath
 import java.nio.FloatBuffer
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Dynamic OpenGL ES 3.0 layer rendering all geographic markers locked to True North:
- * - Horizon Cities (sky-blue pill + horizon stem)
- * - Mountain Peaks (teal/slate triangle pill + elevation + distance)
- * - Tracked Target Cities (coral-red straight 3D sight-line from viewer to horizon + beacon)
- * - Qibla AR Mode (emerald-gold straight 3D sight-line to the Kaaba + beacon)
- * - Custom Waypoints (indigo straight 3D sight-line to saved Car/Camp/Location + beacon)
+ * Dynamic OpenGL ES 3.0 layer rendering content-fitted, anti-overlap geographic markers
+ * locked to True North (in English or Arabic), bold 3D ribbon sight-lines, and
+ * the Offline Backtrack return trail.
  */
 class CityOverlayGlLayer {
+
+    data class TrailBearingPoint(
+        val trueBearingDeg: Float,
+        val distanceKm: Double
+    )
 
     private val lock = Any()
     private var pendingMarkers: List<ResolvedCityMarker> = emptyList()
     private var pendingDistanceUnit: DistanceUnit = DistanceUnit.KILOMETERS
+    private var pendingCityLanguage: CityNameLanguage = CityNameLanguage.ENGLISH
+    private var pendingZoomRatio: Float = 1f
+    private var pendingTrailPoints: List<TrailBearingPoint> = emptyList()
     private var isDirty: Boolean = false
 
     private var textureId: Int = 0
     private var horizonStemsBuffer: FloatBuffer? = null
     private var horizonStemsVertexCount: Int = 0
 
-    private var trackedCityRaysBuffer: FloatBuffer? = null
-    private var trackedCityRaysVertexCount: Int = 0
+    // Bold 3D triangle-strip ribbons (not clamped by GPU glLineWidth=1)
+    private var trackedCityRibbonBuffer: FloatBuffer? = null
+    private var trackedCityRibbonVertexCount: Int = 0
 
-    private var qiblaRaysBuffer: FloatBuffer? = null
-    private var qiblaRaysVertexCount: Int = 0
+    private var qiblaRibbonBuffer: FloatBuffer? = null
+    private var qiblaRibbonVertexCount: Int = 0
 
-    private var waypointRaysBuffer: FloatBuffer? = null
-    private var waypointRaysVertexCount: Int = 0
+    private var waypointRibbonBuffer: FloatBuffer? = null
+    private var waypointRibbonVertexCount: Int = 0
+
+    private var backtrackRibbonBuffer: FloatBuffer? = null
+    private var backtrackRibbonVertexCount: Int = 0
 
     private var targetBeaconsBuffer: FloatBuffer? = null
     private var targetBeaconsVertexCount: Int = 0
@@ -63,15 +75,30 @@ class CityOverlayGlLayer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         synchronized(lock) {
-            if (pendingMarkers.isNotEmpty()) isDirty = true
+            if (pendingMarkers.isNotEmpty() || pendingTrailPoints.isNotEmpty()) isDirty = true
         }
     }
 
-    fun updateMarkers(markers: List<ResolvedCityMarker>, distanceUnit: DistanceUnit) {
+    fun updateMarkers(
+        markers: List<ResolvedCityMarker>,
+        distanceUnit: DistanceUnit,
+        cityLanguage: CityNameLanguage,
+        zoomRatio: Float = 1f,
+        trailPoints: List<TrailBearingPoint> = emptyList()
+    ) {
+        val clampedZoom = zoomRatio.coerceIn(1f, 4f)
         synchronized(lock) {
-            if (pendingMarkers == markers && pendingDistanceUnit == distanceUnit) return
+            if (pendingMarkers == markers &&
+                pendingDistanceUnit == distanceUnit &&
+                pendingCityLanguage == cityLanguage &&
+                kotlin.math.abs(pendingZoomRatio - clampedZoom) < 0.05f &&
+                pendingTrailPoints == trailPoints
+            ) return
             pendingMarkers = markers.take(MAX_SLOTS)
             pendingDistanceUnit = distanceUnit
+            pendingCityLanguage = cityLanguage
+            pendingZoomRatio = clampedZoom
+            pendingTrailPoints = trailPoints
             isDirty = true
         }
     }
@@ -79,18 +106,25 @@ class CityOverlayGlLayer {
     fun syncIfNeeded() {
         val markers: List<ResolvedCityMarker>
         val unit: DistanceUnit
+        val cityLang: CityNameLanguage
+        val zoom: Float
+        val trail: List<TrailBearingPoint>
         synchronized(lock) {
             if (!isDirty) return
             markers = pendingMarkers
             unit = pendingDistanceUnit
+            cityLang = pendingCityLanguage
+            zoom = pendingZoomRatio
+            trail = pendingTrailPoints
             isDirty = false
         }
 
-        if (markers.isEmpty() || textureId == 0) {
+        if ((markers.isEmpty() && trail.isEmpty()) || textureId == 0) {
             horizonStemsVertexCount = 0
-            trackedCityRaysVertexCount = 0
-            qiblaRaysVertexCount = 0
-            waypointRaysVertexCount = 0
+            trackedCityRibbonVertexCount = 0
+            qiblaRibbonVertexCount = 0
+            waypointRibbonVertexCount = 0
+            backtrackRibbonVertexCount = 0
             targetBeaconsVertexCount = 0
             labelsVertexCount = 0
             return
@@ -98,11 +132,13 @@ class CityOverlayGlLayer {
 
         val sphereR = SphereGeometryBuilder.SPHERE_RADIUS
         val labelR = sphereR * 0.965f
+        val zoomScale = (1f / zoom).coerceIn(0.32f, 1f)
 
         val stems = mutableListOf<Float>()
-        val trackedRays = mutableListOf<Float>()
-        val qiblaRays = mutableListOf<Float>()
-        val waypointRays = mutableListOf<Float>()
+        val trackedRibbons = mutableListOf<Float>()
+        val qiblaRibbons = mutableListOf<Float>()
+        val waypointRibbons = mutableListOf<Float>()
+        val backtrackRibbons = mutableListOf<Float>()
         val targetBeacons = mutableListOf<Float>()
         val quads = mutableListOf<Float>()
 
@@ -113,16 +149,16 @@ class CityOverlayGlLayer {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f
+            strokeWidth = 3.2f
         }
         val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 26f
+            textSize = 25f
         }
         val distPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 23f
+            textSize = 21f
         }
 
         markers.forEachIndexed { index, marker ->
@@ -132,10 +168,8 @@ class CityOverlayGlLayer {
 
             val col = index % GRID_COLS
             val row = index / GRID_COLS
-            val left = col * CELL_W.toFloat()
-            val top = row * CELL_H.toFloat()
-            val rect = RectF(left + 8f, top + 6f, left + CELL_W - 8f, top + CELL_H - 6f)
-            val cornerR = (CELL_H - 12f) * 0.48f
+            val cellLeft = col * CELL_W.toFloat()
+            val cellTop = row * CELL_H.toFloat()
 
             when (marker.kind) {
                 MarkerKind.QIBLA -> {
@@ -144,6 +178,13 @@ class CityOverlayGlLayer {
                     iconPaint.color = Color.parseColor("#059669")
                     namePaint.color = Color.parseColor("#064E3B")
                     distPaint.color = Color.parseColor("#047857")
+                }
+                MarkerKind.BACKTRACK_START -> {
+                    bgPaint.color = Color.parseColor("#F5FFFBEB")
+                    borderPaint.color = Color.parseColor("#D97706")
+                    iconPaint.color = Color.parseColor("#D97706")
+                    namePaint.color = Color.parseColor("#78350F")
+                    distPaint.color = Color.parseColor("#B45309")
                 }
                 MarkerKind.CUSTOM_WAYPOINT -> {
                     bgPaint.color = Color.parseColor("#F5EEF2FF")
@@ -160,14 +201,14 @@ class CityOverlayGlLayer {
                     distPaint.color = Color.parseColor("#BE123C")
                 }
                 MarkerKind.HORIZON_PEAK -> {
-                    bgPaint.color = Color.parseColor("#EBFFFFFF")
+                    bgPaint.color = Color.parseColor("#EDFFFFFF")
                     borderPaint.color = Color.parseColor("#0D9488")
                     iconPaint.color = Color.parseColor("#0D9488")
                     namePaint.color = Color.parseColor("#134E4A")
                     distPaint.color = Color.parseColor("#0F766E")
                 }
                 MarkerKind.HORIZON_CITY -> {
-                    bgPaint.color = Color.parseColor("#EBFFFFFF")
+                    bgPaint.color = Color.parseColor("#EDFFFFFF")
                     borderPaint.color = Color.parseColor("#0284C7")
                     iconPaint.color = Color.parseColor("#0284C7")
                     namePaint.color = Color.parseColor("#0F172A")
@@ -175,10 +216,11 @@ class CityOverlayGlLayer {
                 }
             }
 
-            canvas.drawRoundRect(rect, cornerR, cornerR, bgPaint)
-            canvas.drawRoundRect(rect, cornerR, cornerR, borderPaint)
-
-            val rawName = if (marker.kind == MarkerKind.QIBLA) "QIBLA" else marker.city.name
+            val rawName = when (marker.kind) {
+                MarkerKind.QIBLA -> QiblaReference.shortLabel(cityLang)
+                MarkerKind.BACKTRACK_START -> if (cityLang == CityNameLanguage.ARABIC) "البداية" else "START"
+                else -> marker.city.displayName(cityLang)
+            }
             val labelName = if (rawName.length > 14) rawName.take(13) + "…" else rawName
             val suffixText = if (marker.kind == MarkerKind.HORIZON_PEAK && marker.city.elevationMeters != null) {
                 "$distText • ${marker.city.elevationMeters}m"
@@ -186,17 +228,27 @@ class CityOverlayGlLayer {
                 distText
             }
 
-            val iconSize = if (marker.isTrackedTarget) 16f else 13f
-            val gapAfterIcon = 12f
-            val gapBetween = 14f
+            val iconSize = if (marker.isTrackedTarget) 15f else 12f
+            val padHoriz = 20f
+            val gapAfterIcon = 10f
+            val gapBetween = 12f
             val nameW = namePaint.measureText(labelName)
             val distW = distPaint.measureText(suffixText)
-            val totalW = iconSize + gapAfterIcon + nameW + gapBetween + distW
-            val startX = left + (CELL_W - totalW) * 0.5f
-            val centerY = top + CELL_H * 0.5f
+            val contentW = iconSize + gapAfterIcon + nameW + gapBetween + distW
+            // Content-fitted pill width (tightly hugs the label, never bloated!)
+            val pillW = (contentW + padHoriz * 2f).coerceIn(138f, CELL_W - 12f)
+            val pillLeft = cellLeft + (CELL_W - pillW) * 0.5f
+            val pillRight = pillLeft + pillW
+            val rect = RectF(pillLeft, cellTop + 7f, pillRight, cellTop + CELL_H - 7f)
+            val cornerR = (CELL_H - 14f) * 0.48f
+
+            canvas.drawRoundRect(rect, cornerR, cornerR, bgPaint)
+            canvas.drawRoundRect(rect, cornerR, cornerR, borderPaint)
+
+            val startX = pillLeft + (pillW - contentW) * 0.5f
+            val centerY = cellTop + CELL_H * 0.5f
 
             if (marker.kind == MarkerKind.HORIZON_PEAK) {
-                // Crisp mountain triangle glyph
                 val path = Path().apply {
                     moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.45f)
                     lineTo(startX + iconSize, centerY + iconSize * 0.45f)
@@ -204,8 +256,7 @@ class CityOverlayGlLayer {
                     close()
                 }
                 canvas.drawPath(path, iconPaint)
-            } else if (marker.kind == MarkerKind.QIBLA) {
-                // Crisp diamond Kaaba glyph
+            } else if (marker.kind == MarkerKind.QIBLA || marker.kind == MarkerKind.BACKTRACK_START) {
                 val path = Path().apply {
                     moveTo(startX + iconSize * 0.5f, centerY - iconSize * 0.5f)
                     lineTo(startX + iconSize, centerY)
@@ -215,7 +266,7 @@ class CityOverlayGlLayer {
                 }
                 canvas.drawPath(path, iconPaint)
             } else {
-                canvas.drawCircle(startX + iconSize * 0.5f, centerY, iconSize * 0.45f, iconPaint)
+                canvas.drawCircle(startX + iconSize * 0.5f, centerY, iconSize * 0.44f, iconPaint)
             }
 
             val fmName = namePaint.fontMetrics
@@ -234,15 +285,19 @@ class CityOverlayGlLayer {
                 distPaint
             )
 
-            val padU = 2f / ATLAS_W
-            val padV = 2f / ATLAS_H
-            val u0 = col.toFloat() / GRID_COLS + padU
-            val v0 = row.toFloat() / GRID_ROWS + padV
-            val u1 = (col + 1).toFloat() / GRID_COLS - padU
-            val v1 = (row + 1).toFloat() / GRID_ROWS - padV
+            // Tight UVs matching ONLY the content-fitted pill!
+            val uvPadX = 3f
+            val u0 = (pillLeft - uvPadX).coerceAtLeast(cellLeft) / ATLAS_W
+            val u1 = (pillRight + uvPadX).coerceAtMost(cellLeft + CELL_W) / ATLAS_W
+            val v0 = (cellTop + 2f) / ATLAS_H
+            val v1 = (cellTop + CELL_H - 2f) / ATLAS_H
 
-            val halfW = if (marker.isTrackedTarget) 1.72f else 1.56f
-            val halfH = if (marker.isTrackedTarget) 0.33f else 0.29f
+            // World-space quad dimensions strictly proportional to pill pixel aspect ratio & zoom!
+            val halfH = (if (marker.isTrackedTarget) 0.25f else 0.21f) * zoomScale
+            val pillPixelW = (pillW + uvPadX * 2f)
+            val pillPixelH = (CELL_H - 4f)
+            val halfW = halfH * (pillPixelW / pillPixelH)
+
             val quad = SphereGeometryBuilder.buildInteriorQuad(
                 azimuthDeg = az,
                 elevationDeg = el,
@@ -261,38 +316,56 @@ class CityOverlayGlLayer {
                 val dirX = sin(azRad).toFloat()
                 val dirY = cos(azRad).toFloat()
 
-                val originNearUser = floatArrayOf(dirX * 0.35f, dirY * 0.35f, -1.65f)
-                val originLower = floatArrayOf(dirX * 0.35f, dirY * 0.35f, -1.72f)
+                val originNearUser = floatArrayOf(dirX * 0.40f, dirY * 0.40f, -1.65f)
                 val horizonPoint = floatArrayOf(dirX * sphereR, dirY * sphereR, 0f)
 
-                val rayList = when (marker.kind) {
-                    MarkerKind.QIBLA -> qiblaRays
-                    MarkerKind.CUSTOM_WAYPOINT -> waypointRays
-                    else -> trackedRays
+                val ribbonList = when (marker.kind) {
+                    MarkerKind.QIBLA -> qiblaRibbons
+                    MarkerKind.BACKTRACK_START -> backtrackRibbons
+                    MarkerKind.CUSTOM_WAYPOINT -> waypointRibbons
+                    else -> trackedRibbons
                 }
-                addSegment(rayList, originNearUser, horizonPoint)
-                addSegment(rayList, originLower, horizonPoint)
+                // Build a crisp 3D ribbon straight from viewer feet to target horizon
+                addWorldRibbonSegment(ribbonList, originNearUser, horizonPoint, halfWidth = 0.055f * zoomScale)
 
-                val stemTop = OrientationMath.sphericalEnuToCartesian(az, (el - 1.9f).coerceAtLeast(1.0f), labelR)
+                val stemTop = OrientationMath.sphericalEnuToCartesian(az, (el - 1.5f).coerceAtLeast(0.8f), labelR)
                 val horizonOnLabelR = OrientationMath.sphericalEnuToCartesian(az, 0f, labelR)
                 addSegment(targetBeacons, horizonOnLabelR, stemTop)
 
-                val dTop = OrientationMath.sphericalEnuToCartesian(az, 1.3f, labelR)
-                val dRight = OrientationMath.sphericalEnuToCartesian(az + 1.2f, 0f, labelR)
-                val dBottom = OrientationMath.sphericalEnuToCartesian(az, -1.3f, labelR)
-                val dLeft = OrientationMath.sphericalEnuToCartesian(az - 1.2f, 0f, labelR)
+                val dTop = OrientationMath.sphericalEnuToCartesian(az, 1.1f * zoomScale, labelR)
+                val dRight = OrientationMath.sphericalEnuToCartesian(az + 1.0f * zoomScale, 0f, labelR)
+                val dBottom = OrientationMath.sphericalEnuToCartesian(az, -1.1f * zoomScale, labelR)
+                val dLeft = OrientationMath.sphericalEnuToCartesian(az - 1.0f * zoomScale, 0f, labelR)
                 addSegment(targetBeacons, dTop, dRight)
                 addSegment(targetBeacons, dRight, dBottom)
                 addSegment(targetBeacons, dBottom, dLeft)
                 addSegment(targetBeacons, dLeft, dTop)
             } else {
-                val base = OrientationMath.sphericalEnuToCartesian(az, 0f, labelR)
-                val topPt = OrientationMath.sphericalEnuToCartesian(az, (el - 1.5f).coerceAtLeast(0.8f), labelR)
+                val baseElev = if (marker.kind == MarkerKind.HORIZON_PEAK && marker.trueElevationDeg > 0.5f) {
+                    marker.trueElevationDeg.coerceIn(0f, el - 1.2f)
+                } else {
+                    0f
+                }
+                val base = OrientationMath.sphericalEnuToCartesian(az, baseElev, labelR)
+                val topPt = OrientationMath.sphericalEnuToCartesian(az, (el - 1.3f).coerceAtLeast(baseElev + 0.5f), labelR)
                 addSegment(stems, base, topPt)
 
-                val tickL = OrientationMath.sphericalEnuToCartesian(az - 0.6f, 0f, labelR)
-                val tickR = OrientationMath.sphericalEnuToCartesian(az + 0.6f, 0f, labelR)
+                val tickL = OrientationMath.sphericalEnuToCartesian(az - 0.45f * zoomScale, baseElev, labelR)
+                val tickR = OrientationMath.sphericalEnuToCartesian(az + 0.45f * zoomScale, baseElev, labelR)
                 addSegment(stems, tickL, tickR)
+            }
+        }
+
+        // Offline Backtrack breadcrumb trail rendered as a glowing amber ground-projected ribbon
+        if (trail.size >= 2) {
+            for (i in 0 until trail.size - 1) {
+                val a = trail[i]
+                val b = trail[i + 1]
+                val elevA = (-14f / (1f + (a.distanceKm.toFloat() * 12f))).coerceIn(-16f, -1.2f)
+                val elevB = (-14f / (1f + (b.distanceKm.toFloat() * 12f))).coerceIn(-16f, -1.2f)
+                val pA = OrientationMath.sphericalEnuToCartesian(a.trueBearingDeg, elevA, sphereR * 0.94f)
+                val pB = OrientationMath.sphericalEnuToCartesian(b.trueBearingDeg, elevB, sphereR * 0.94f)
+                addWorldRibbonSegment(backtrackRibbons, pA, pB, halfWidth = 0.045f * zoomScale)
             }
         }
 
@@ -304,14 +377,17 @@ class CityOverlayGlLayer {
         horizonStemsBuffer = if (stems.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(stems) else null
         horizonStemsVertexCount = stems.size / 3
 
-        trackedCityRaysBuffer = if (trackedRays.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(trackedRays) else null
-        trackedCityRaysVertexCount = trackedRays.size / 3
+        trackedCityRibbonBuffer = if (trackedRibbons.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(trackedRibbons) else null
+        trackedCityRibbonVertexCount = trackedRibbons.size / 3
 
-        qiblaRaysBuffer = if (qiblaRays.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(qiblaRays) else null
-        qiblaRaysVertexCount = qiblaRays.size / 3
+        qiblaRibbonBuffer = if (qiblaRibbons.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(qiblaRibbons) else null
+        qiblaRibbonVertexCount = qiblaRibbons.size / 3
 
-        waypointRaysBuffer = if (waypointRays.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(waypointRays) else null
-        waypointRaysVertexCount = waypointRays.size / 3
+        waypointRibbonBuffer = if (waypointRibbons.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(waypointRibbons) else null
+        waypointRibbonVertexCount = waypointRibbons.size / 3
+
+        backtrackRibbonBuffer = if (backtrackRibbons.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(backtrackRibbons) else null
+        backtrackRibbonVertexCount = backtrackRibbons.size / 3
 
         targetBeaconsBuffer = if (targetBeacons.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(targetBeacons) else null
         targetBeaconsVertexCount = targetBeacons.size / 3
@@ -330,9 +406,10 @@ class CityOverlayGlLayer {
         nightVisionRed: Boolean
     ) {
         if (horizonStemsVertexCount == 0 &&
-            trackedCityRaysVertexCount == 0 &&
-            qiblaRaysVertexCount == 0 &&
-            waypointRaysVertexCount == 0 &&
+            trackedCityRibbonVertexCount == 0 &&
+            qiblaRibbonVertexCount == 0 &&
+            waypointRibbonVertexCount == 0 &&
+            backtrackRibbonVertexCount == 0 &&
             targetBeaconsVertexCount == 0
         ) return
 
@@ -341,70 +418,64 @@ class CityOverlayGlLayer {
 
         horizonStemsBuffer?.let { buf ->
             if (horizonStemsVertexCount > 0) {
-                GLES30.glLineWidth(2.2f)
+                GLES30.glLineWidth(2.0f)
                 when {
-                    nightVisionRed -> GLES30.glUniform4f(colorHandle, 0.85f, 0.14f, 0.14f, (0.80f * opacity).coerceIn(0f, 1f))
-                    isLiveCamera -> GLES30.glUniform4f(colorHandle, 0.72f, 0.92f, 1.0f, (0.85f * opacity).coerceIn(0f, 1f))
-                    else -> GLES30.glUniform4f(colorHandle, 0.01f, 0.52f, 0.78f, (0.85f * opacity).coerceIn(0f, 1f))
+                    nightVisionRed -> GLES30.glUniform4f(colorHandle, 0.85f, 0.14f, 0.14f, (0.78f * opacity).coerceIn(0f, 1f))
+                    isLiveCamera -> GLES30.glUniform4f(colorHandle, 0.72f, 0.92f, 1.0f, (0.82f * opacity).coerceIn(0f, 1f))
+                    else -> GLES30.glUniform4f(colorHandle, 0.01f, 0.52f, 0.78f, (0.82f * opacity).coerceIn(0f, 1f))
                 }
                 drawVertexLines(buf, horizonStemsVertexCount)
             }
         }
 
-        // Straight 3D sight-line: Tracked Target Cities (Coral Red)
-        trackedCityRaysBuffer?.let { buf ->
-            if (trackedCityRaysVertexCount > 0) {
-                drawGlowRay(buf, trackedCityRaysVertexCount, colorHandle, 0.96f, 0.18f, 0.36f, opacity)
+        // Bold 3D Ribbon Sight-Lines (rendered as GL_TRIANGLES so thickness works on every GPU)
+        trackedCityRibbonBuffer?.let { buf ->
+            if (trackedCityRibbonVertexCount > 0) {
+                GLES30.glUniform4f(colorHandle, 0.96f, 0.18f, 0.36f, (0.92f * opacity).coerceIn(0f, 1f))
+                drawVertexTriangles(buf, trackedCityRibbonVertexCount)
             }
         }
 
-        // Straight 3D sight-line: Qibla AR Mode (Emerald Green)
-        qiblaRaysBuffer?.let { buf ->
-            if (qiblaRaysVertexCount > 0) {
+        qiblaRibbonBuffer?.let { buf ->
+            if (qiblaRibbonVertexCount > 0) {
                 if (nightVisionRed) {
-                    drawGlowRay(buf, qiblaRaysVertexCount, colorHandle, 0.98f, 0.25f, 0.20f, opacity)
+                    GLES30.glUniform4f(colorHandle, 0.98f, 0.25f, 0.20f, (0.94f * opacity).coerceIn(0f, 1f))
                 } else {
-                    drawGlowRay(buf, qiblaRaysVertexCount, colorHandle, 0.08f, 0.82f, 0.52f, opacity)
+                    GLES30.glUniform4f(colorHandle, 0.06f, 0.84f, 0.54f, (0.94f * opacity).coerceIn(0f, 1f))
                 }
+                drawVertexTriangles(buf, qiblaRibbonVertexCount)
             }
         }
 
-        // Straight 3D sight-line: Custom Saved Waypoints (Indigo Violet)
-        waypointRaysBuffer?.let { buf ->
-            if (waypointRaysVertexCount > 0) {
+        waypointRibbonBuffer?.let { buf ->
+            if (waypointRibbonVertexCount > 0) {
                 if (nightVisionRed) {
-                    drawGlowRay(buf, waypointRaysVertexCount, colorHandle, 0.95f, 0.20f, 0.20f, opacity)
+                    GLES30.glUniform4f(colorHandle, 0.95f, 0.20f, 0.20f, (0.92f * opacity).coerceIn(0f, 1f))
                 } else {
-                    drawGlowRay(buf, waypointRaysVertexCount, colorHandle, 0.42f, 0.38f, 0.98f, opacity)
+                    GLES30.glUniform4f(colorHandle, 0.42f, 0.38f, 0.98f, (0.92f * opacity).coerceIn(0f, 1f))
                 }
+                drawVertexTriangles(buf, waypointRibbonVertexCount)
+            }
+        }
+
+        backtrackRibbonBuffer?.let { buf ->
+            if (backtrackRibbonVertexCount > 0) {
+                if (nightVisionRed) {
+                    GLES30.glUniform4f(colorHandle, 0.96f, 0.32f, 0.18f, (0.94f * opacity).coerceIn(0f, 1f))
+                } else {
+                    GLES30.glUniform4f(colorHandle, 0.98f, 0.68f, 0.12f, (0.94f * opacity).coerceIn(0f, 1f))
+                }
+                drawVertexTriangles(buf, backtrackRibbonVertexCount)
             }
         }
 
         targetBeaconsBuffer?.let { buf ->
             if (targetBeaconsVertexCount > 0) {
-                GLES30.glLineWidth(3.4f)
+                GLES30.glLineWidth(3.0f)
                 GLES30.glUniform4f(colorHandle, 0.98f, 0.22f, 0.36f, (0.94f * opacity).coerceIn(0f, 1f))
                 drawVertexLines(buf, targetBeaconsVertexCount)
             }
         }
-    }
-
-    private fun drawGlowRay(
-        buf: FloatBuffer,
-        count: Int,
-        colorHandle: Int,
-        r: Float,
-        g: Float,
-        b: Float,
-        opacity: Float
-    ) {
-        GLES30.glLineWidth(7.5f)
-        GLES30.glUniform4f(colorHandle, r, g, b, (0.40f * opacity).coerceIn(0f, 1f))
-        drawVertexLines(buf, count)
-
-        GLES30.glLineWidth(3.8f)
-        GLES30.glUniform4f(colorHandle, r, g, b, (0.98f * opacity).coerceIn(0f, 1f))
-        drawVertexLines(buf, count)
     }
 
     fun drawLabels(
@@ -423,7 +494,7 @@ class CityOverlayGlLayer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
         GLES30.glUniform1i(textureHandle, 0)
-        GLES30.glUniform1f(alphaHandle, opacity.coerceIn(0.75f, 1.0f))
+        GLES30.glUniform1f(alphaHandle, opacity.coerceIn(0.80f, 1.0f))
 
         val stride = 5 * 4
         GLES30.glEnableVertexAttribArray(0)
@@ -449,9 +520,55 @@ class CityOverlayGlLayer {
         GLES30.glDisableVertexAttribArray(0)
     }
 
+    private fun drawVertexTriangles(buf: FloatBuffer, count: Int) {
+        buf.position(0)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 3 * 4, buf)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, count)
+        GLES30.glDisableVertexAttribArray(0)
+    }
+
     private fun addSegment(out: MutableList<Float>, a: FloatArray, b: FloatArray) {
         out.add(a[0]); out.add(a[1]); out.add(a[2])
         out.add(b[0]); out.add(b[1]); out.add(b[2])
+    }
+
+    /**
+     * Emits a camera-facing 3D ribbon quad (2 triangles) between world points [a] and [b].
+     */
+    private fun addWorldRibbonSegment(
+        out: MutableList<Float>,
+        a: FloatArray,
+        b: FloatArray,
+        halfWidth: Float
+    ) {
+        val dx = b[0] - a[0]
+        val dy = b[1] - a[1]
+        val dz = b[2] - a[2]
+        // Side vector perpendicular to segment and world-up (0,0,1)
+        var sx = dy
+        var sy = -dx
+        var sz = 0f
+        var len = sqrt(sx * sx + sy * sy)
+        if (len < 1e-4f) {
+            sx = 1f; sy = 0f; sz = 0f; len = 1f
+        }
+        val scale = halfWidth / len
+        sx *= scale; sy *= scale; sz *= scale
+
+        val aL = floatArrayOf(a[0] - sx, a[1] - sy, a[2] - sz)
+        val aR = floatArrayOf(a[0] + sx, a[1] + sy, a[2] + sz)
+        val bL = floatArrayOf(b[0] - sx, b[1] - sy, b[2] - sz)
+        val bR = floatArrayOf(b[0] + sx, b[1] + sy, b[2] + sz)
+
+        addTri(out, aL, bL, bR)
+        addTri(out, aL, bR, aR)
+    }
+
+    private fun addTri(out: MutableList<Float>, p1: FloatArray, p2: FloatArray, p3: FloatArray) {
+        out.add(p1[0]); out.add(p1[1]); out.add(p1[2])
+        out.add(p2[0]); out.add(p2[1]); out.add(p2[2])
+        out.add(p3[0]); out.add(p3[1]); out.add(p3[2])
     }
 
     private companion object {

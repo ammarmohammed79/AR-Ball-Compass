@@ -26,10 +26,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +67,10 @@ import androidx.compose.ui.unit.sp
 import com.arballcompass.geo.GeoMath
 import com.arballcompass.geo.WorldCitiesDatabase
 import com.arballcompass.model.AltitudeUnit
+import com.arballcompass.model.AngleUnit
+import com.arballcompass.model.AppLanguage
 import com.arballcompass.model.CityLocation
+import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CoordinateFormat
 import com.arballcompass.model.DistanceUnit
@@ -92,9 +97,10 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Settings bottom sheet supporting Light / White (default) and Night-Vision Red modes.
- * Configures North Reference, Horizon Cities & Peaks, Target City Sight Lines,
- * Qibla & Celestial AR layers, Custom Waypoints, Radar/Arrows/Haptics/Clinometer, FOV, and Units.
+ * Full-featured Settings bottom sheet supporting Light/White & Night-Vision Red modes,
+ * English & Arabic city names, optional Arabic UI language, True 3D Peak Elevation,
+ * Polaris & Stars, GPX/KML Waypoint Import & Export, 30 FPS Eco Mode, Flat-Table Compass,
+ * Nautical Miles & NATO Mils, and all AR Sphere parameters.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +111,8 @@ fun SettingsSheet(
     detectedCameraFovDeg: Float?,
     onSettingsChanged: (CompassSettings) -> Unit,
     onOpenSaveWaypoint: () -> Unit,
+    onExportGpx: () -> Unit,
+    onImportGpxKml: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -112,6 +120,7 @@ fun SettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accent = MaterialTheme.colorScheme.primary
     val nightRed = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
+    val appLang = settings.appLanguage
 
     val sheetBg = if (nightRed) NightRedSurface else LightSurfaceWhite
     val cardSoft = if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft
@@ -133,7 +142,7 @@ fun SettingsSheet(
     fun addCitiesFromInput() {
         val raw = cityQuery.trim()
         if (raw.isEmpty() || isResolvingCity) return
-        val tokens = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val tokens = raw.split(",", "،").map { it.trim() }.filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return
 
         isResolvingCity = true
@@ -193,13 +202,17 @@ fun SettingsSheet(
             ) {
                 Column {
                     Text(
-                        text = "Compass Settings",
+                        text = AppStrings.pick(appLang, "Compass Settings", "إعدادات البوصلة"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
                     )
                     Text(
-                        text = "North mode, AR layers, horizon cities, waypoints & tools",
+                        text = AppStrings.pick(
+                            appLang,
+                            "North mode, cities language, AR layers, GPX & tools",
+                            "الشمال، لغة المدن، طبقات الواقع المعزز، GPX والأدوات"
+                        ),
                         fontSize = 12.sp,
                         color = inkSub
                     )
@@ -210,14 +223,14 @@ fun SettingsSheet(
             }
 
             // SECTION 1: North Reference
-            SettingsSectionHeader("NORTH REFERENCE", inkSub)
+            SettingsSectionHeader(AppStrings.pick(appLang, "NORTH REFERENCE", "مرجع الشمال"), inkSub)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 NorthModeCard(
                     mode = NorthMode.TRUE_NORTH,
-                    subtitle = "Geographic pole via GPS",
+                    subtitle = AppStrings.pick(appLang, "Geographic pole via GPS", "الشمال الجغرافي عبر GPS"),
                     selected = settings.northMode == NorthMode.TRUE_NORTH,
                     accentColor = if (nightRed) NightRedInk else Color(0xFF059669),
                     cardSoft = cardSoft,
@@ -229,7 +242,7 @@ fun SettingsSheet(
                 )
                 NorthModeCard(
                     mode = NorthMode.MAGNETIC_NORTH,
-                    subtitle = "Raw Earth magnetic field",
+                    subtitle = AppStrings.pick(appLang, "Raw Earth magnetic field", "المجال المغناطيسي للأرض"),
                     selected = settings.northMode == NorthMode.MAGNETIC_NORTH,
                     accentColor = if (nightRed) NightRedInk else Color(0xFFD97706),
                     cardSoft = cardSoft,
@@ -251,7 +264,12 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Local Magnetic Declination", color = inkSub, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    AppStrings.pick(appLang, "Local Magnetic Declination", "الانحراف المغناطيسي المحلي"),
+                    color = inkSub,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
                 Text(
                     text = if (location.hasFix) OrientationMath.formatDeclination(location.declinationDegrees) else "Waiting for GPS",
                     color = accent,
@@ -262,12 +280,25 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 2: Horizon Cities & Mountain Peaks
-            SettingsSectionHeader("HORIZON CITIES & PEAKS", inkSub)
+            // SECTION 2: Horizon Cities & Mountain Peaks + Arabic/English City Names
+            SettingsSectionHeader(AppStrings.pick(appLang, "HORIZON CITIES & PEAKS", "مدن الأفق والقمم الجبلية"), inkSub)
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "City & Peak Labels Language", "لغة أسماء المدن والقمم"),
+                options = CityNameLanguage.entries.map { it.nativeLabel },
+                selectedIndex = CityNameLanguage.entries.indexOf(settings.cityNameLanguage),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(cityNameLanguage = CityNameLanguage.entries[idx]))
+                }
+            )
 
             SettingsToggleRow(
-                title = "Show Horizon Cities",
-                subtitle = "Display nearby cities along the horizon with distance",
+                title = AppStrings.pick(appLang, "Show Horizon Cities", "إظهار مدن الأفق"),
+                subtitle = AppStrings.pick(appLang, "Smart anti-overlap labels with live distance", "عرض المدن القريبة بدون تداخل مع المسافة"),
                 checked = settings.showHorizonCities,
                 ink = ink,
                 inkSub = inkSub,
@@ -275,20 +306,31 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Show Famous Peaks & Mountains",
-                subtitle = "Display mountain summits and peak elevations on the horizon",
+                title = AppStrings.pick(appLang, "Show Mountain Peaks", "إظهار القمم الجبلية"),
+                subtitle = AppStrings.pick(appLang, "Display regional & world summits with elevation", "عرض القمم الجبلية وارتفاعاتها على الأفق"),
                 checked = settings.showMountainPeaks,
                 ink = ink,
                 inkSub = inkSub,
                 onCheckedChange = { onSettingsChanged(settings.copy(showMountainPeaks = it)) }
             )
 
+            if (settings.showMountainPeaks) {
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "True 3D Peak Elevation Angle", "زاوية الارتفاع الحقيقية للقمم"),
+                    subtitle = AppStrings.pick(appLang, "Place high peaks at their real vertical angle above horizon", "وضع القمم العالية بارتفاعها الفعلي فوق خط الأفق"),
+                    checked = settings.truePeakElevation,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(truePeakElevation = it)) }
+                )
+            }
+
             if (settings.showHorizonCities || settings.showMountainPeaks) {
                 val rangeText = GeoMath.formatDistance(settings.horizonRangeKm.toDouble(), settings.distanceUnit)
-                val countSuffix = if (location.hasFix) " • $horizonCitiesInRangeCount in range" else ""
+                val countSuffix = if (location.hasFix) " • $horizonCitiesInRangeCount shown" else ""
 
                 SettingsSliderRow(
-                    title = "Horizon Distance Range",
+                    title = AppStrings.pick(appLang, "Horizon Distance Range", "مدى مسافة الأفق"),
                     valueLabel = "$rangeText$countSuffix",
                     value = settings.horizonRangeKm.coerceIn(50f, 5000f),
                     valueRange = 50f..5000f,
@@ -339,16 +381,20 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SettingsSectionHeader("TARGET CITY SIGHT LINES", inkSub)
+                SettingsSectionHeader(AppStrings.pick(appLang, "TARGET CITY SIGHT LINES", "خطوط التوجيه نحو مدن محددة"), inkSub)
                 if (settings.trackedCities.size >= 2) {
                     TextButton(onClick = { onSettingsChanged(settings.copy(trackedCities = emptyList())) }) {
-                        Text("Clear All", color = NorthRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(AppStrings.pick(appLang, "Clear All", "مسح الكل"), color = NorthRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             Text(
-                text = "Add one or more cities or peaks to project a straight 3D line from you to each destination with its distance.",
+                text = AppStrings.pick(
+                    appLang,
+                    "Type English or Arabic city/peak names (comma-separated) to project straight 3D lines with distance.",
+                    "اكتب اسم مدينة أو أكثر بالعربية أو الإنجليزية لرسم خط توجيه مستقيم نحوها مع المسافة."
+                ),
                 color = inkSub,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
@@ -362,7 +408,13 @@ fun SettingsSheet(
                 OutlinedTextField(
                     value = cityQuery,
                     onValueChange = { cityQuery = it; cityError = null },
-                    placeholder = { Text("e.g. Makkah, Erbil, London", fontSize = 13.sp, color = InkMuted) },
+                    placeholder = {
+                        Text(
+                            AppStrings.pick(appLang, "e.g. Baghdad, Makkah, بغداد", "مثال: بغداد، مكة، أربيل"),
+                            fontSize = 13.sp,
+                            color = InkMuted
+                        )
+                    },
                     singleLine = true,
                     leadingIcon = {
                         Icon(Icons.Rounded.LocationCity, contentDescription = null, tint = inkSub, modifier = Modifier.size(18.dp))
@@ -385,7 +437,7 @@ fun SettingsSheet(
                     } else {
                         Icon(Icons.Rounded.Add, contentDescription = "Add City", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", fontWeight = FontWeight.Bold)
+                        Text(AppStrings.pick(appLang, "Add", "إضافة"), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -409,7 +461,12 @@ fun SettingsSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFFE11D48), modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("${suggestion.name} (${suggestion.country})", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "${suggestion.displayName(settings.cityNameLanguage)} (${suggestion.country})",
+                                color = ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
@@ -424,14 +481,8 @@ fun SettingsSheet(
                     settings.trackedCities.forEach { city ->
                         val summary = if (location.hasFix) {
                             val dist = GeoMath.distanceKm(location.latitude, location.longitude, city.latitude, city.longitude)
-                            val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, city.latitude, city.longitude).roundToInt() % 360
-                            String.format(
-                                Locale.US,
-                                "%03d° %s  •  %s",
-                                bearing,
-                                OrientationMath.azimuthToCardinal(bearing.toFloat()),
-                                GeoMath.formatDistance(dist, settings.distanceUnit)
-                            )
+                            val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, city.latitude, city.longitude)
+                            "${GeoMath.formatHeading(bearing, settings.angleUnit)} ${OrientationMath.azimuthToCardinal(bearing)}  •  ${GeoMath.formatDistance(dist, settings.distanceUnit)}"
                         } else {
                             "Waiting for GPS fix"
                         }
@@ -451,7 +502,7 @@ fun SettingsSheet(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (city.country.isNotBlank()) "${city.name}, ${city.country}" else city.name,
+                                        text = city.displayName(settings.cityNameLanguage),
                                         color = ink,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -478,13 +529,13 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 4: Custom Saved Waypoints
+            // SECTION 4: Custom Saved Waypoints + GPX / KML Import & Export
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SettingsSectionHeader("SAVED WAYPOINTS", inkSub)
+                SettingsSectionHeader(AppStrings.pick(appLang, "SAVED WAYPOINTS & GPX", "نقاط المسار وملفات GPX"), inkSub)
                 OutlinedButton(
                     onClick = {
                         onDismiss()
@@ -494,13 +545,42 @@ fun SettingsSheet(
                 ) {
                     Icon(Icons.Rounded.AddLocationAlt, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Pin Spot", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(AppStrings.pick(appLang, "Pin Spot", "حفظ موقع"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onImportGpxKml,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(AppStrings.pick(appLang, "Import GPX/KML", "استيراد GPX/KML"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onExportGpx,
+                    enabled = settings.customWaypoints.isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(AppStrings.pick(appLang, "Export GPX", "تصدير GPX"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
             if (settings.customWaypoints.isEmpty()) {
                 Text(
-                    text = "No waypoints saved yet. Tap \"Pin Spot\" to save your parked car, camp, or custom coordinates.",
+                    text = AppStrings.pick(
+                        appLang,
+                        "No waypoints saved yet. Pin a spot, import GPX/KML, or share a Google Maps link to AR Ball Compass.",
+                        "لا توجد نقاط محفوظة. يمكنك حفظ موقعك أو استيراد GPX/KML أو مشاركة رابط من خرائط جوجل."
+                    ),
                     color = inkSub,
                     fontSize = 12.sp
                 )
@@ -509,8 +589,8 @@ fun SettingsSheet(
                     settings.customWaypoints.forEach { wp ->
                         val summary = if (location.hasFix) {
                             val dist = GeoMath.distanceKm(location.latitude, location.longitude, wp.latitude, wp.longitude)
-                            val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, wp.latitude, wp.longitude).roundToInt() % 360
-                            String.format(Locale.US, "%03d°  •  %s", bearing, GeoMath.formatDistance(dist, settings.distanceUnit))
+                            val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, wp.latitude, wp.longitude)
+                            "${GeoMath.formatHeading(bearing, settings.angleUnit)}  •  ${GeoMath.formatDistance(dist, settings.distanceUnit)}"
                         } else {
                             String.format(Locale.US, "%.4f°, %.4f°", wp.latitude, wp.longitude)
                         }
@@ -550,12 +630,12 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 5: AR Navigation & Celestial Layers
-            SettingsSectionHeader("AR NAVIGATION & CELESTIAL LAYERS", inkSub)
+            // SECTION 5: AR Navigation, Astronomy & Outdoor Tools
+            SettingsSectionHeader(AppStrings.pick(appLang, "AR LAYERS & ASTRONOMY", "طبقات الواقع المعزز والفلك"), inkSub)
 
             SettingsToggleRow(
-                title = "Qibla AR Sight-Line",
-                subtitle = "Project an emerald straight line toward the Kaaba with haptic lock",
+                title = AppStrings.pick(appLang, "Qibla AR Sight-Line", "خط القبلة بالواقع المعزز"),
+                subtitle = AppStrings.pick(appLang, "Project an emerald straight line toward the Kaaba", "رسم خط أخضر مباشر نحو الكعبة المشرفة"),
                 checked = settings.qiblaModeEnabled,
                 ink = ink,
                 inkSub = inkSub,
@@ -563,8 +643,8 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Sun & Moon AR Path",
-                subtitle = "Display today's 3D Sun arc (sunrise to sunset) and Moon phase",
+                title = AppStrings.pick(appLang, "Vivid Sun & Moon AR Paths", "مسار الشمس والقمر والشروق والغروب"),
+                subtitle = AppStrings.pick(appLang, "Glowing 24h Sun & Moon ribbons + Sunrise/Sunset horizon markers", "عرض مسار الشمس والقمر المضيء وعلامتي الشروق والغروب"),
                 checked = settings.showSunMoonPath,
                 ink = ink,
                 inkSub = inkSub,
@@ -572,8 +652,17 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Off-Screen Target Arrows",
-                subtitle = "Show left/right edge arrows guiding you toward off-screen targets",
+                title = AppStrings.pick(appLang, "Polaris & Bright Stars Overlay", "نجم الشمال والنجوم الساطعة ليلاً"),
+                subtitle = AppStrings.pick(appLang, "Show North Star (Polaris), bright stars & constellations", "عرض نجم الشمال وألمع النجوم والكوكبات"),
+                checked = settings.showStarsOverlay,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showStarsOverlay = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Off-Screen Target Arrows", "أسهم توجيه الأهداف خارج الشاشة"),
+                subtitle = AppStrings.pick(appLang, "Show left/right edge arrows guiding to off-screen targets", "إظهار أسهم جانبية ترشدك نحو الأهداف المختارة"),
                 checked = settings.showOffScreenArrows,
                 ink = ink,
                 inkSub = inkSub,
@@ -581,8 +670,8 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Mini 360° Polar Radar",
-                subtitle = "Compact circular radar showing all horizon & target directions",
+                title = AppStrings.pick(appLang, "Mini 360° Polar Radar", "الرادار القطبي المصغر 360°"),
+                subtitle = AppStrings.pick(appLang, "Compact circular radar showing all horizon & target directions", "رادار دائري يوضح اتجاهات المدن والأهداف حولك"),
                 checked = settings.showMiniRadar,
                 ink = ink,
                 inkSub = inkSub,
@@ -590,8 +679,17 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Haptic Target Lock-On",
-                subtitle = "Subtle vibration click when reticle aligns with Qibla, target, or North",
+                title = AppStrings.pick(appLang, "Smart Flat-Table Compass", "البوصلة الأفقية التلقائية وميزان الفقاعة"),
+                subtitle = AppStrings.pick(appLang, "Switch to flat circular dial & bubble level when phone lies flat", "التحول لبوصلة مسطحة مع ميزان فقاعة عند وضع الهاتف أفقياً"),
+                checked = settings.flatCompassAutoSwitch,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(flatCompassAutoSwitch = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Haptic Target Lock-On", "اهتزاز قفل الهدف"),
+                subtitle = AppStrings.pick(appLang, "Subtle vibration click when reticle aligns with a target", "اهتزاز لطيف عند محاذاة الهدف مع التقاطع المركزي"),
                 checked = settings.hapticLockEnabled,
                 ink = ink,
                 inkSub = inkSub,
@@ -599,8 +697,17 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Clinometer & Height Estimator",
-                subtitle = "Display live slope angle, grade %, bubble level, and height calculator",
+                title = AppStrings.pick(appLang, "Auto Figure-8 Calibration Guide", "فتح دليل المعايرة تلقائياً عند التشويش"),
+                subtitle = AppStrings.pick(appLang, "Prompt calibration guide when magnetic interference is high", "إظهار دليل حركة 8 تلقائياً عند انخفاض دقة الحساس"),
+                checked = settings.autoCalibrationPrompt,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(autoCalibrationPrompt = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Clinometer & Height Estimator", "مقياس الميل وتقدير الارتفاع"),
+                subtitle = AppStrings.pick(appLang, "Live slope angle, grade %, bubble level & height calculator", "عرض زاوية الميل ونسبة الانحدار وحاسبة ارتفاع الأجسام"),
                 checked = settings.showClinometer,
                 ink = ink,
                 inkSub = inkSub,
@@ -609,11 +716,24 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 6: Visual Mode & 3D Sphere Appearance
-            SettingsSectionHeader("APPEARANCE & 3D SPHERE", inkSub)
+            // SECTION 6: Visual Mode, Language & Performance
+            SettingsSectionHeader(AppStrings.pick(appLang, "APPEARANCE, LANGUAGE & BATTERY", "المظهر واللغة وتوفير البطارية"), inkSub)
 
             SegmentedOptionRow(
-                label = "Visual Theme Mode",
+                label = AppStrings.pick(appLang, "App Interface Language", "لغة واجهة التطبيق"),
+                options = AppLanguage.entries.map { it.nativeLabel },
+                selectedIndex = AppLanguage.entries.indexOf(settings.appLanguage),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(appLanguage = AppLanguage.entries[idx]))
+                }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "Visual Theme Mode", "الوضع البصري"),
                 options = UiVisualMode.entries.map { it.displayName },
                 selectedIndex = UiVisualMode.entries.indexOf(settings.uiVisualMode),
                 cardSoft = cardSoft,
@@ -660,7 +780,7 @@ fun SettingsSheet(
             }
 
             SettingsSliderRow(
-                title = "Sphere Grid Opacity",
+                title = AppStrings.pick(appLang, "Sphere Grid Opacity", "شفافية شبكة البوصلة"),
                 valueLabel = "${(settings.gridOpacity * 100).roundToInt()}%",
                 value = settings.gridOpacity,
                 valueRange = 0.25f..1.0f,
@@ -669,8 +789,8 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Live AR Camera View",
-                subtitle = "See the real horizon through the camera behind the sphere",
+                title = AppStrings.pick(appLang, "Live AR Camera View", "تشغيل كاميرا الواقع المعزز"),
+                subtitle = AppStrings.pick(appLang, "Turn off for low-battery Digital Sky 3D Sphere mode", "أطفئ الكاميرا لوضع السماء الرقمية وتوفير البطارية"),
                 checked = settings.arCameraEnabled,
                 ink = ink,
                 inkSub = inkSub,
@@ -678,8 +798,17 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Elevation Latitude Rings",
-                subtitle = "Show ±15° to ±75° rings and Zenith / Nadir caps",
+                title = AppStrings.pick(appLang, "30 FPS Battery Saver (Eco Mode)", "وضع توفير البطارية (30 إطار/ثانية)"),
+                subtitle = AppStrings.pick(appLang, "Limits GPU frame rate to 30 FPS for long hikes", "يقلل استهلاك البطارية والحرارة أثناء الرحلات الطويلة"),
+                checked = settings.ecoMode30Fps,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(ecoMode30Fps = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Elevation Latitude Rings", "حلقات الارتفاع الرأسية"),
+                subtitle = "±15° to ±75° rings and Zenith / Nadir caps",
                 checked = settings.showElevationRings,
                 ink = ink,
                 inkSub = inkSub,
@@ -687,8 +816,8 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Horizon Degree Labels",
-                subtitle = "Display 0° to 330° labels along the horizon",
+                title = AppStrings.pick(appLang, "Horizon Degree Labels", "أرقام الدرجات على الأفق"),
+                subtitle = "0° to 330° labels along the horizon",
                 checked = settings.showDegreeLabels,
                 ink = ink,
                 inkSub = inkSub,
@@ -696,8 +825,8 @@ fun SettingsSheet(
             )
 
             SettingsToggleRow(
-                title = "Secondary North Marker (MN / TN)",
-                subtitle = "Show offset diamond for the alternate North pole",
+                title = AppStrings.pick(appLang, "Secondary North Marker (MN / TN)", "علامة الشمال الثانوي"),
+                subtitle = "Show offset diamond for alternate North pole",
                 checked = settings.showSecondaryNorthMarker,
                 ink = ink,
                 inkSub = inkSub,
@@ -707,10 +836,10 @@ fun SettingsSheet(
             HorizontalDivider(color = dividerColor)
 
             // SECTION 7: Camera FOV & Smoothing
-            SettingsSectionHeader("CAMERA FOV & SENSOR SMOOTHING", inkSub)
+            SettingsSectionHeader(AppStrings.pick(appLang, "CAMERA FOV & SMOOTHING", "مجال رؤية الكاميرا والتنعيم"), inkSub)
 
             SettingsToggleRow(
-                title = "Auto-Match Camera FOV",
+                title = AppStrings.pick(appLang, "Auto-Match Camera FOV", "مطابقة مجال الرؤية تلقائياً"),
                 subtitle = detectedCameraFovDeg?.let {
                     String.format(Locale.US, "Detected lens vertical FOV: %.0f°", it)
                 } ?: "Aligns 3D sphere perspective with rear camera lens",
@@ -732,7 +861,7 @@ fun SettingsSheet(
             }
 
             SettingsSliderRow(
-                title = "Sensor Responsiveness",
+                title = AppStrings.pick(appLang, "Sensor Responsiveness", "استجابة الحساسات"),
                 valueLabel = when {
                     settings.smoothingFactor < 0.16f -> "Ultra Smooth"
                     settings.smoothingFactor < 0.35f -> "Balanced"
@@ -746,11 +875,37 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 8: Units
-            SettingsSectionHeader("COORDINATES & UNITS", inkSub)
+            // SECTION 8: Units (including Nautical Miles & NATO Mils)
+            SettingsSectionHeader(AppStrings.pick(appLang, "COORDINATES & UNITS", "الإحداثيات والوحدات"), inkSub)
 
             SegmentedOptionRow(
-                label = "Coordinate Format",
+                label = AppStrings.pick(appLang, "Angle Unit", "وحدة الزاوية"),
+                options = AngleUnit.entries.map { it.displayName },
+                selectedIndex = AngleUnit.entries.indexOf(settings.angleUnit),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(angleUnit = AngleUnit.entries[idx]))
+                }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "Distance Unit", "وحدة المسافة"),
+                options = DistanceUnit.entries.map { it.symbol },
+                selectedIndex = DistanceUnit.entries.indexOf(settings.distanceUnit),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(distanceUnit = DistanceUnit.entries[idx]))
+                }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "Coordinate Format", "صيغة الإحداثيات"),
                 options = CoordinateFormat.entries.map { it.displayName },
                 selectedIndex = CoordinateFormat.entries.indexOf(settings.coordinateFormat),
                 cardSoft = cardSoft,
@@ -763,20 +918,7 @@ fun SettingsSheet(
             )
 
             SegmentedOptionRow(
-                label = "Distance Unit",
-                options = DistanceUnit.entries.map { "${it.displayName} (${it.symbol})" },
-                selectedIndex = DistanceUnit.entries.indexOf(settings.distanceUnit),
-                cardSoft = cardSoft,
-                borderDefault = dividerColor,
-                ink = ink,
-                inkSub = inkSub,
-                onSelected = { idx ->
-                    onSettingsChanged(settings.copy(distanceUnit = DistanceUnit.entries[idx]))
-                }
-            )
-
-            SegmentedOptionRow(
-                label = "Altitude Unit",
+                label = AppStrings.pick(appLang, "Altitude Unit", "وحدة الارتفاع"),
                 options = AltitudeUnit.entries.map { "${it.displayName} (${it.symbol})" },
                 selectedIndex = AltitudeUnit.entries.indexOf(settings.altitudeUnit),
                 cardSoft = cardSoft,

@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">AR Ball Compass</string>
+    <string name="shortcut_qibla_short">Qibla AR</string>
+    <string name="shortcut_qibla_long">Open Qibla AR Sight-Line</string>
+    <string name="shortcut_waypoint_short">Pin Spot</string>
+    <string name="shortcut_waypoint_long">Save Current GPS Waypoint</string>
+    <string name="shortcut_night_short">Night Red</string>
+    <string name="shortcut_night_long">Toggle Night-Vision Red Mode</string>
 </resources>

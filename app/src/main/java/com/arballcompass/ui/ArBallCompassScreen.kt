@@ -2,10 +2,12 @@ package com.arballcompass.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,15 +36,22 @@ import com.arballcompass.data.ArPhotoSaver
 import com.arballcompass.data.SettingsRepository
 import com.arballcompass.geo.CelestialMath
 import com.arballcompass.geo.GeoMath
+import com.arballcompass.geo.GpxKmlSerializer
+import com.arballcompass.geo.StarCatalog
 import com.arballcompass.geo.WorldCitiesDatabase
+import com.arballcompass.gl.CityOverlayGlLayer
 import com.arballcompass.gl.SphereCompassGLView
 import com.arballcompass.gl.SphereCompassRenderer
+import com.arballcompass.model.BacktrackPoint
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
+import com.arballcompass.model.CustomWaypoint
 import com.arballcompass.model.EmfStatus
 import com.arballcompass.model.LockedTargetInfo
 import com.arballcompass.model.MarkerKind
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.QiblaReference
+import com.arballcompass.model.SensorAccuracy
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.LocationDeclinationManager
 import com.arballcompass.sensor.OrientationMath
@@ -51,16 +62,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Root screen of AR Ball Compass v1.1.0 uniting:
- * 1. Unified OpenGL ES 3.0 live CameraX OES feed + 3D Spherical Compass + Sun/Moon Path + Cities/Peaks/Qibla/Waypoints
- * 2. Backgroundless uniform 12.sp AR HUD with EMF µT meter, Off-Screen Arrows, Mini 360° Radar, Clinometer & AR Photo Capture
- * 3. Haptic Lock-On feedback, Settings Sheet (Light / Night-Vision Red), Save Waypoint Dialog & Calibration Guide
+ * Launch command forwarded from MainActivity (App Shortcuts or Share-to-Compass Intent).
+ */
+sealed interface ExternalLaunchCommand {
+    data object EnableQibla : ExternalLaunchCommand
+    data object OpenSaveWaypoint : ExternalLaunchCommand
+    data object ToggleNightVision : ExternalLaunchCommand
+    data class ImportSharedWaypoint(val waypoint: CustomWaypoint) : ExternalLaunchCommand
+}
+
+/**
+ * Root screen of AR Ball Compass v1.2.0 uniting all 3D AR, astronomy, outdoor navigation,
+ * camera control, GPX/KML, and sensor features.
  */
 @Composable
-fun ArBallCompassScreen() {
+fun ArBallCompassScreen(
+    externalCommand: ExternalLaunchCommand? = null,
+    onExternalCommandConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val hostView = LocalView.current
@@ -77,12 +103,111 @@ fun ArBallCompassScreen() {
     val locationInfo by locationManager.locationInfo.collectAsState()
 
     var detectedCameraFovDeg by remember { mutableStateOf<Float?>(null) }
+    var cameraCapabilities by remember { mutableStateOf(CameraCapabilities()) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var showExposureBar by remember { mutableStateOf(false) }
+    var exposureIndex by remember { mutableIntStateOf(0) }
+
+    // Bearing Lock / Freeze & A-B Horizontal Angle Measurement
+    var lockedBearingA by remember { mutableStateOf<Float?>(null) }
+    var lockedBearingB by remember { mutableStateOf<Float?>(null) }
+
+    // Offline Backtrack / Breadcrumb Trail
+    var isBacktrackRecording by remember { mutableStateOf(false) }
+    var backtrackPoints by remember { mutableStateOf<List<BacktrackPoint>>(emptyList()) }
+
+    // Flat-Table Compass suppression when user manually taps "Return to 3D AR Sphere"
+    var flatCompassDismissedUntilTiltedUp by remember { mutableStateOf(false) }
+
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
+    var calibrationOpenedAutomatically by remember { mutableStateOf(false) }
+    var hasAutoPromptedCalibration by remember { mutableStateOf(false) }
     var showSaveWaypointDialog by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    // Minute ticker for live Sun & Moon position updates
+    fun updateSettings(updated: CompassSettings) {
+        settings = updated
+        settingsRepository.save(updated)
+    }
+
+    // Handle external commands (App Shortcuts & Share-to-Compass Google Maps/WhatsApp intents)
+    LaunchedEffect(externalCommand) {
+        when (val cmd = externalCommand) {
+            ExternalLaunchCommand.EnableQibla -> {
+                updateSettings(settings.copy(qiblaModeEnabled = true))
+                statusMessage = "Qibla AR Mode enabled"
+                onExternalCommandConsumed()
+            }
+            ExternalLaunchCommand.OpenSaveWaypoint -> {
+                showSaveWaypointDialog = true
+                onExternalCommandConsumed()
+            }
+            ExternalLaunchCommand.ToggleNightVision -> {
+                val nextMode = if (settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED) {
+                    UiVisualMode.LIGHT_WHITE
+                } else {
+                    UiVisualMode.NIGHT_VISION_RED
+                }
+                updateSettings(settings.copy(uiVisualMode = nextMode))
+                statusMessage = if (nextMode == UiVisualMode.NIGHT_VISION_RED) "Night-Vision Red active" else "Light / White mode"
+                onExternalCommandConsumed()
+            }
+            is ExternalLaunchCommand.ImportSharedWaypoint -> {
+                val wp = cmd.waypoint
+                val deduped = settings.customWaypoints.filterNot {
+                    abs(it.latitude - wp.latitude) < 1e-5 && abs(it.longitude - wp.longitude) < 1e-5
+                }
+                updateSettings(settings.copy(customWaypoints = deduped + wp))
+                statusMessage = "Pinned shared location: ${wp.name}"
+                onExternalCommandConsumed()
+            }
+            null -> Unit
+        }
+    }
+
+    // GPX Export & GPX/KML Import via Storage Access Framework (no storage permission needed)
+    val exportGpxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/gpx+xml")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val gpxContent = GpxKmlSerializer.exportGpx(settings.customWaypoints, backtrackPoints)
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(gpxContent.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                statusMessage = if (ok) "Exported waypoints to GPX" else "GPX export failed"
+            }
+        }
+    }
+
+    val importGpxKmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        GpxKmlSerializer.importWaypoints(text)
+                    }.getOrDefault(emptyList())
+                }
+                if (imported.isNotEmpty()) {
+                    updateSettings(settings.copy(customWaypoints = settings.customWaypoints + imported))
+                    statusMessage = "Imported ${imported.size} waypoint(s)"
+                } else {
+                    statusMessage = "No GPX/KML waypoints found in file"
+                }
+            }
+        }
+    }
+
+    // Minute ticker for live Sun, Moon & Star sky updates
     var celestialClockMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60000L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -96,6 +221,25 @@ fun ArBallCompassScreen() {
         if (statusMessage != null) {
             delay(2800L)
             statusMessage = null
+        }
+    }
+
+    // Record Offline Backtrack breadcrumbs whenever user moves >= 15 meters
+    LaunchedEffect(isBacktrackRecording, locationInfo.hasFix, locationInfo.latitude, locationInfo.longitude) {
+        if (isBacktrackRecording && locationInfo.hasFix) {
+            val last = backtrackPoints.lastOrNull()
+            val movedMeters = if (last == null) {
+                Double.MAX_VALUE
+            } else {
+                GeoMath.distanceKm(last.latitude, last.longitude, locationInfo.latitude, locationInfo.longitude) * 1000.0
+            }
+            if (movedMeters >= 15.0) {
+                backtrackPoints = backtrackPoints + BacktrackPoint(
+                    latitude = locationInfo.latitude,
+                    longitude = locationInfo.longitude,
+                    altitudeMeters = locationInfo.altitudeMeters
+                )
+            }
         }
     }
 
@@ -136,11 +280,6 @@ fun ArBallCompassScreen() {
         )
     }
 
-    fun updateSettings(updated: CompassSettings) {
-        settings = updated
-        settingsRepository.save(updated)
-    }
-
     DisposableEffect(sensorManager, sphereRenderer) {
         sensorManager.onMatrixUpdated = { rowMajorMatrix ->
             sphereRenderer.updateViewMatrix(rowMajorMatrix)
@@ -153,20 +292,28 @@ fun ArBallCompassScreen() {
     val isLiveCameraActive = settings.arCameraEnabled && hasCameraPermission
     val nightRed = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
 
-    // Quantize GPS to ~100m buckets for smooth city & celestial updates without texture thrashing
+    // Quantize GPS & zoom buckets for smooth updates without texture thrashing
     val latBucket = (locationInfo.latitude * 1000.0).roundToInt()
     val lonBucket = (locationInfo.longitude * 1000.0).roundToInt()
+    val zoomBucket = (zoomRatio * 4f).roundToInt()
+    val backtrackStart = backtrackPoints.firstOrNull()
 
     val visibleCityMarkers = remember(
         locationInfo.hasFix,
         latBucket,
         lonBucket,
+        locationInfo.altitudeMeters.roundToInt() / 20,
         settings.showHorizonCities,
         settings.showMountainPeaks,
+        settings.truePeakElevation,
         settings.horizonRangeKm,
         settings.trackedCities,
         settings.qiblaModeEnabled,
-        settings.customWaypoints
+        settings.customWaypoints,
+        settings.distanceUnit,
+        settings.cityNameLanguage,
+        backtrackStart,
+        zoomBucket
     ) {
         if (!locationInfo.hasFix) {
             emptyList()
@@ -181,9 +328,32 @@ fun ArBallCompassScreen() {
                 qiblaModeEnabled = settings.qiblaModeEnabled,
                 customWaypoints = settings.customWaypoints,
                 showMountainPeaks = settings.showMountainPeaks,
-                peaks = WorldCitiesDatabase.famousPeaks
+                peaks = WorldCitiesDatabase.famousPeaks,
+                observerAltitudeMeters = locationInfo.altitudeMeters,
+                truePeakElevation = settings.truePeakElevation,
+                backtrackStart = backtrackStart,
+                distanceUnit = settings.distanceUnit,
+                cityNameLanguage = settings.cityNameLanguage,
+                zoomRatio = zoomRatio
             )
         }
+    }
+
+    val trailBearingPoints = remember(locationInfo.hasFix, latBucket, lonBucket, backtrackPoints) {
+        if (!locationInfo.hasFix || backtrackPoints.size < 2) {
+            emptyList()
+        } else {
+            backtrackPoints.map { pt ->
+                CityOverlayGlLayer.TrailBearingPoint(
+                    trueBearingDeg = GeoMath.initialBearingDeg(locationInfo.latitude, locationInfo.longitude, pt.latitude, pt.longitude),
+                    distanceKm = GeoMath.distanceKm(locationInfo.latitude, locationInfo.longitude, pt.latitude, pt.longitude)
+                )
+            }
+        }
+    }
+
+    val backtrackDistanceKm = remember(backtrackPoints) {
+        GeoMath.computeTrailDistanceKm(backtrackPoints)
     }
 
     val celestialSnapshot = remember(
@@ -204,6 +374,24 @@ fun ArBallCompassScreen() {
         }
     }
 
+    val starSkySnapshot = remember(
+        locationInfo.hasFix,
+        latBucket,
+        lonBucket,
+        settings.showStarsOverlay,
+        celestialClockMinute
+    ) {
+        if (!locationInfo.hasFix || !settings.showStarsOverlay) {
+            null
+        } else {
+            StarCatalog.computeVisibleSky(
+                latDeg = locationInfo.latitude,
+                lonDeg = locationInfo.longitude,
+                timeMillis = System.currentTimeMillis()
+            )
+        }
+    }
+
     val horizonCitiesInRangeCount = remember(visibleCityMarkers) {
         visibleCityMarkers.count { !it.isTrackedTarget }
     }
@@ -213,8 +401,11 @@ fun ArBallCompassScreen() {
         isLiveCameraActive,
         locationInfo,
         detectedCameraFovDeg,
+        zoomRatio,
         visibleCityMarkers,
-        celestialSnapshot
+        trailBearingPoints,
+        celestialSnapshot,
+        starSkySnapshot
     ) {
         sensorManager.smoothingFactor = settings.smoothingFactor
         sphereRenderer.updateSettings(settings, liveCameraActive = isLiveCameraActive)
@@ -223,8 +414,16 @@ fun ArBallCompassScreen() {
             hasFix = locationInfo.hasFix
         )
         sphereRenderer.updateDetectedCameraFov(detectedCameraFovDeg)
-        sphereRenderer.updateCityMarkers(visibleCityMarkers, settings.distanceUnit)
-        sphereRenderer.updateCelestial(celestialSnapshot)
+        sphereRenderer.updateCameraZoom(zoomRatio)
+        sphereRenderer.updateCityMarkers(
+            markers = visibleCityMarkers,
+            distanceUnit = settings.distanceUnit,
+            cityLanguage = settings.cityNameLanguage,
+            zoomRatio = zoomRatio,
+            trailPoints = trailBearingPoints
+        )
+        sphereRenderer.updateCelestial(celestialSnapshot, settings.cityNameLanguage, zoomRatio)
+        sphereRenderer.updateStars(starSkySnapshot, settings.cityNameLanguage, zoomRatio)
     }
 
     DisposableEffect(lifecycleOwner, hasLocationPermission) {
@@ -286,11 +485,14 @@ fun ArBallCompassScreen() {
         CameraPreviewLayer(
             glView = glView,
             surfaceGeneration = glSurfaceGeneration,
-            onVerticalFovDetected = { fov -> detectedCameraFovDeg = fov }
+            zoomRatio = zoomRatio,
+            torchEnabled = torchEnabled,
+            exposureIndex = exposureIndex,
+            onVerticalFovDetected = { fov -> detectedCameraFovDeg = fov },
+            onCapabilitiesDetected = { caps -> cameraCapabilities = caps }
         )
     }
 
-    // Compute azimuths, EMF interference status, and target lock-on
     val trueAzimuth = OrientationMath.applyNorthMode(
         magneticAzimuthDeg = orientationSnapshot.magneticAzimuthDeg,
         declinationDeg = locationInfo.declinationDegrees,
@@ -314,13 +516,45 @@ fun ArBallCompassScreen() {
         else -> EmfStatus.NORMAL
     }
 
-    // Detect reticle alignment (±2.5° azimuth & within ±15° of horizon) with priority targets
+    // Auto-prompt Interactive 3D Figure-8 Calibration Assistant once when accuracy is UNRELIABLE
+    LaunchedEffect(
+        orientationSnapshot.accuracy,
+        settings.autoCalibrationPrompt,
+        dismissedPermissionIntro
+    ) {
+        if (settings.autoCalibrationPrompt &&
+            dismissedPermissionIntro &&
+            !hasAutoPromptedCalibration &&
+            orientationSnapshot.accuracy == SensorAccuracy.UNRELIABLE
+        ) {
+            delay(1500L)
+            if (orientationSnapshot.accuracy == SensorAccuracy.UNRELIABLE) {
+                hasAutoPromptedCalibration = true
+                calibrationOpenedAutomatically = true
+                showCalibrationDialog = true
+            }
+        }
+    }
+
+    // Reset flat-compass manual dismissal once phone is lifted upright again
+    LaunchedEffect(orientationSnapshot.pitchDeg) {
+        if (orientationSnapshot.pitchDeg > -50f && flatCompassDismissedUntilTiltedUp) {
+            flatCompassDismissedUntilTiltedUp = false
+        }
+    }
+    val showFlatCompass = settings.flatCompassAutoSwitch &&
+        orientationSnapshot.pitchDeg < -68f &&
+        !flatCompassDismissedUntilTiltedUp &&
+        !showSettingsSheet
+
+    // Target Lock-On detection (±2.5° azimuth)
     val lockedTarget: LockedTargetInfo? = remember(
         trueAzimuth,
         orientationSnapshot.pitchDeg,
-        visibleCityMarkers
+        visibleCityMarkers,
+        settings.cityNameLanguage
     ) {
-        if (kotlin.math.abs(orientationSnapshot.pitchDeg) > 18f) {
+        if (abs(orientationSnapshot.pitchDeg) > 18f) {
             null
         } else {
             val priorityMatch = visibleCityMarkers
@@ -329,17 +563,17 @@ fun ArBallCompassScreen() {
                 ?.takeIf { GeoMath.angularDiffDeg(trueAzimuth, it.trueBearingDeg) <= 2.5f }
 
             if (priorityMatch != null) {
-                LockedTargetInfo(
-                    label = if (priorityMatch.kind == MarkerKind.QIBLA) "Qibla" else priorityMatch.city.name,
-                    kind = priorityMatch.kind
-                )
+                val lbl = when (priorityMatch.kind) {
+                    MarkerKind.QIBLA -> QiblaReference.shortLabel(settings.cityNameLanguage)
+                    else -> priorityMatch.city.displayName(settings.cityNameLanguage)
+                }
+                LockedTargetInfo(label = lbl, kind = priorityMatch.kind)
             } else {
                 null
             }
         }
     }
 
-    // Trigger crisp haptic click once upon entering target lock
     var lastLockedLabel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(lockedTarget?.label, settings.hapticLockEnabled) {
         val currentLabel = lockedTarget?.label
@@ -400,6 +634,15 @@ fun ArBallCompassScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(if (nightRed) NightRedSurface else Color(0xFFF8FAFC))
+                // Pinch-to-Zoom ONLY (no drag/pan of the 3D sphere!)
+                .pointerInput(isLiveCameraActive, cameraCapabilities.maxZoomRatio) {
+                    detectTransformGestures { _, _, zoomChange, _ ->
+                        if (isLiveCameraActive && abs(zoomChange - 1f) > 0.005f) {
+                            val maxZ = cameraCapabilities.maxZoomRatio.coerceIn(1f, 4f)
+                            zoomRatio = (zoomRatio * zoomChange).coerceIn(1f, maxZ)
+                        }
+                    }
+                }
         ) {
             AndroidView(
                 factory = { glView },
@@ -410,8 +653,18 @@ fun ArBallCompassScreen() {
                 uiState = uiState,
                 settings = settings,
                 visibleMarkers = visibleCityMarkers,
+                celestialSnapshot = celestialSnapshot,
                 hasCameraPermission = hasCameraPermission,
                 hasLocationPermission = hasLocationPermission,
+                cameraCapabilities = cameraCapabilities,
+                zoomRatio = zoomRatio,
+                torchEnabled = torchEnabled,
+                showExposureBar = showExposureBar,
+                exposureIndex = exposureIndex,
+                lockedBearingA = lockedBearingA,
+                lockedBearingB = lockedBearingB,
+                isBacktrackRecording = isBacktrackRecording,
+                backtrackDistanceKm = backtrackDistanceKm,
                 statusMessage = statusMessage,
                 onToggleNorthMode = {
                     val nextMode = if (settings.northMode == NorthMode.TRUE_NORTH) {
@@ -422,7 +675,64 @@ fun ArBallCompassScreen() {
                     updateSettings(settings.copy(northMode = nextMode))
                 },
                 onToggleArCamera = {
+                    if (settings.arCameraEnabled) {
+                        torchEnabled = false
+                        showExposureBar = false
+                        zoomRatio = 1f
+                    }
                     updateSettings(settings.copy(arCameraEnabled = !settings.arCameraEnabled))
+                },
+                onCycleZoom = {
+                    val maxZ = cameraCapabilities.maxZoomRatio.coerceIn(1f, 4f)
+                    zoomRatio = when {
+                        zoomRatio < 1.5f -> 2f.coerceAtMost(maxZ)
+                        zoomRatio < 2.5f && maxZ >= 2.8f -> 3f.coerceAtMost(maxZ)
+                        else -> 1f
+                    }
+                },
+                onToggleTorch = {
+                    torchEnabled = !torchEnabled
+                },
+                onToggleExposureBar = {
+                    showExposureBar = !showExposureBar
+                },
+                onExposureChanged = { exposureIndex = it },
+                onToggleBearingLock = {
+                    if (lockedBearingA == null) {
+                        lockedBearingA = uiState.displayAzimuthDeg
+                        lockedBearingB = null
+                        statusMessage = "Bearing A locked: ${GeoMath.formatHeading(uiState.displayAzimuthDeg, settings.angleUnit)}"
+                    } else {
+                        lockedBearingA = null
+                        lockedBearingB = null
+                    }
+                },
+                onCaptureBearingB = {
+                    lockedBearingB = uiState.displayAzimuthDeg
+                },
+                onClearBearingLock = {
+                    lockedBearingA = null
+                    lockedBearingB = null
+                },
+                onToggleBacktrack = {
+                    if (!isBacktrackRecording) {
+                        if (!locationInfo.hasFix) {
+                            statusMessage = "Waiting for GPS to start Backtrack"
+                        } else {
+                            backtrackPoints = listOf(
+                                BacktrackPoint(
+                                    latitude = locationInfo.latitude,
+                                    longitude = locationInfo.longitude,
+                                    altitudeMeters = locationInfo.altitudeMeters
+                                )
+                            )
+                            isBacktrackRecording = true
+                            statusMessage = "Backtrack trail started"
+                        }
+                    } else {
+                        isBacktrackRecording = false
+                        statusMessage = "Backtrack stopped (${backtrackPoints.size} pts)"
+                    }
                 },
                 onToggleQibla = {
                     val enabled = !settings.qiblaModeEnabled
@@ -435,9 +745,27 @@ fun ArBallCompassScreen() {
                 onOpenSaveWaypoint = { showSaveWaypointDialog = true },
                 onCaptureArPhoto = { captureArPhoto() },
                 onOpenSettings = { showSettingsSheet = true },
-                onOpenCalibration = { showCalibrationDialog = true },
+                onOpenCalibration = {
+                    calibrationOpenedAutomatically = false
+                    showCalibrationDialog = true
+                },
                 onRequestPermissions = { requestAllPermissions() }
             )
+
+            if (showFlatCompass) {
+                FlatCompassOverlay(
+                    azimuthDeg = uiState.displayAzimuthDeg,
+                    trueAzimuthDeg = uiState.trueAzimuthDeg,
+                    pitchDeg = uiState.pitchDeg,
+                    rollDeg = uiState.rollDeg,
+                    cardinal = uiState.cardinalDirection,
+                    angleUnit = settings.angleUnit,
+                    markers = visibleCityMarkers,
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage,
+                    onDismissFlatMode = { flatCompassDismissedUntilTiltedUp = true }
+                )
+            }
 
             if (!dismissedPermissionIntro && (!hasCameraPermission || !hasLocationPermission)) {
                 PermissionOverlay(
@@ -459,6 +787,13 @@ fun ArBallCompassScreen() {
                     detectedCameraFovDeg = detectedCameraFovDeg,
                     onSettingsChanged = { updateSettings(it) },
                     onOpenSaveWaypoint = { showSaveWaypointDialog = true },
+                    onExportGpx = {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        exportGpxLauncher.launch("ARBallCompass_$stamp.gpx")
+                    },
+                    onImportGpxKml = {
+                        importGpxKmlLauncher.launch(arrayOf("*/*"))
+                    },
                     onDismiss = { showSettingsSheet = false }
                 )
             }
@@ -467,6 +802,7 @@ fun ArBallCompassScreen() {
                 SaveWaypointDialog(
                     location = locationInfo,
                     nightRed = nightRed,
+                    appLang = settings.appLanguage,
                     onSaveWaypoint = { wp ->
                         updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
                         showSaveWaypointDialog = false
@@ -479,6 +815,11 @@ fun ArBallCompassScreen() {
             if (showCalibrationDialog) {
                 CalibrationDialog(
                     accuracy = uiState.accuracy,
+                    magneticFieldMicroTesla = uiState.magneticFieldMicroTesla,
+                    emfStatus = uiState.emfStatus,
+                    autoCloseOnHigh = calibrationOpenedAutomatically,
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage,
                     onDismiss = { showCalibrationDialog = false }
                 )
             }

@@ -5,7 +5,13 @@ enum class MarkerKind {
     HORIZON_PEAK,
     TRACKED_CITY,
     QIBLA,
-    CUSTOM_WAYPOINT
+    CUSTOM_WAYPOINT,
+    BACKTRACK_START
+}
+
+enum class CityNameLanguage(val displayName: String, val nativeLabel: String) {
+    ENGLISH("English", "English"),
+    ARABIC("Arabic", "العربية")
 }
 
 data class CityLocation(
@@ -14,8 +20,17 @@ data class CityLocation(
     val latitude: Double,
     val longitude: Double,
     val elevationMeters: Int? = null,
-    val isPeak: Boolean = false
-)
+    val isPeak: Boolean = false,
+    val arabicName: String = ""
+) {
+    fun displayName(language: CityNameLanguage): String {
+        return if (language == CityNameLanguage.ARABIC && arabicName.isNotBlank()) {
+            arabicName
+        } else {
+            name
+        }
+    }
+}
 
 data class CustomWaypoint(
     val id: String,
@@ -25,18 +40,32 @@ data class CustomWaypoint(
     val altitudeMeters: Double = 0.0
 )
 
+data class BacktrackPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeMeters: Double = 0.0,
+    val timestampMillis: Long = System.currentTimeMillis()
+)
+
 data class ResolvedCityMarker(
     val city: CityLocation,
     val trueBearingDeg: Float,
     val distanceKm: Double,
     val isTrackedTarget: Boolean,
     val kind: MarkerKind = if (isTrackedTarget) MarkerKind.TRACKED_CITY else MarkerKind.HORIZON_CITY,
-    val elevationDeg: Float = 4.5f
+    val elevationDeg: Float = 4.5f,
+    val trueElevationDeg: Float = 0f
 )
 
 enum class DistanceUnit(val displayName: String, val symbol: String) {
     KILOMETERS("Kilometers", "km"),
-    MILES("Miles", "mi")
+    MILES("Miles", "mi"),
+    NAUTICAL_MILES("Nautical Miles", "NM")
+}
+
+enum class AngleUnit(val displayName: String, val shortLabel: String) {
+    DEGREES_360("Degrees (360°)", "DEG"),
+    MILS_6400("NATO Mils (6400)", "MIL")
 }
 
 object QiblaReference {
@@ -47,6 +76,10 @@ object QiblaReference {
         name = "Qibla (Kaaba)",
         country = "Makkah",
         latitude = KAABA_LATITUDE,
-        longitude = KAABA_LONGITUDE
+        longitude = KAABA_LONGITUDE,
+        arabicName = "القبلة (الكعبة)"
     )
+
+    fun shortLabel(language: CityNameLanguage): String =
+        if (language == CityNameLanguage.ARABIC) "القبلة" else "Qibla"
 }

@@ -4,8 +4,11 @@ import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.SystemClock
 import androidx.camera.core.SurfaceRequest
 import com.arballcompass.geo.CelestialMath
+import com.arballcompass.geo.StarCatalog
+import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
@@ -22,15 +25,18 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.tan
 
 /**
  * Unified OpenGL ES 3.0 Renderer combining:
- * - Pass 0: Live rear CameraX stream via GL_TEXTURE_EXTERNAL_OES (zero Z-order black screen)
- * - Pass 1: 3D Interior Compass Sphere wireframe (supports Light/White & Night-Vision Red modes)
+ * - Pass 0: Live rear CameraX stream via GL_TEXTURE_EXTERNAL_OES (or crisp Digital Sky Mode when Camera Off)
+ * - Pass 1: 3D Interior Compass Sphere wireframe (Light/White & Night-Vision Red)
  * - Pass 2: 3D Interior Cardinals, Degrees, Elevation & Polar labels
- * - Pass 3: Diurnal Sun Path arc & Sun/Moon orbs (True North aligned)
- * - Pass 4: Horizon Cities, Mountain Peaks, Qibla, Waypoints & Target City Sight-Lines (True North aligned)
- * - On-demand AR framebuffer capture (glReadPixels) for AR Snapshot saving to Gallery
+ * - Pass 3: Polaris, Bright Navigational Stars & Constellations (True North aligned)
+ * - Pass 4: Vivid 3D Ribbon Sun & Moon 24h Diurnal Paths + Sunrise/Sunset Horizon Markers
+ * - Pass 5: Content-fitted Anti-Overlap Cities, True-Elevation Peaks, Qibla, Waypoints & Backtrack Trail
+ * - Dynamic optical FOV sync with CameraX pinch-to-zoom + 30 FPS Battery Saver Eco Mode + AR Frame Capture
  */
 class SphereCompassRenderer : GLSurfaceView.Renderer {
 
@@ -46,6 +52,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private lateinit var geometry: SphereGeometryBuilder.GeometryBuffers
     private lateinit var labels: LabelAtlasGenerator.LabelMeshes
     private val cameraBackground = CameraBackgroundGlLayer()
+    private val starLayer = StarOverlayGlLayer()
     private val celestialLayer = CelestialGlLayer()
     private val cityLayer = CityOverlayGlLayer()
 
@@ -84,11 +91,14 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     @Volatile
     private var detectedCameraFovDeg: Float? = null
 
-    private var currentSphereZRotDeg: Float = 0f
+    @Volatile
+    private var cameraZoomRatio: Float = 1f
 
+    private var currentSphereZRotDeg: Float = 0f
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var activeFovDeg = 62f
+    private var lastFrameStartMs = 0L
 
     fun updateViewMatrix(rowMajorRotationMatrix: FloatArray) {
         synchronized(matrixLock) {
@@ -110,12 +120,34 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         detectedCameraFovDeg = fovDeg
     }
 
-    fun updateCityMarkers(markers: List<ResolvedCityMarker>, distanceUnit: DistanceUnit) {
-        cityLayer.updateMarkers(markers, distanceUnit)
+    fun updateCameraZoom(zoomRatio: Float) {
+        cameraZoomRatio = zoomRatio.coerceIn(1f, 4f)
     }
 
-    fun updateCelestial(snapshot: CelestialMath.CelestialSnapshot?) {
-        celestialLayer.updateCelestial(snapshot)
+    fun updateCityMarkers(
+        markers: List<ResolvedCityMarker>,
+        distanceUnit: DistanceUnit,
+        cityLanguage: CityNameLanguage,
+        zoomRatio: Float,
+        trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList()
+    ) {
+        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints)
+    }
+
+    fun updateCelestial(
+        snapshot: CelestialMath.CelestialSnapshot?,
+        cityLanguage: CityNameLanguage,
+        zoomRatio: Float
+    ) {
+        celestialLayer.updateCelestial(snapshot, cityLanguage, zoomRatio)
+    }
+
+    fun updateStars(
+        sky: StarCatalog.StarSkySnapshot?,
+        cityLanguage: CityNameLanguage,
+        zoomRatio: Float
+    ) {
+        starLayer.updateStars(sky, cityLanguage, zoomRatio)
     }
 
     fun requestFrameCapture(onCaptured: (Bitmap) -> Unit) {
@@ -154,6 +186,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         cameraBackground.initGl()
         geometry = SphereGeometryBuilder.build()
         labels = LabelAtlasGenerator.createLabelMeshes()
+        starLayer.initGl()
         celestialLayer.initGl()
         cityLayer.initGl()
         val gen = surfaceGenerationCounter.incrementAndGet()
@@ -169,12 +202,19 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
     private fun resolveEffectiveFov(): Float {
         val currentSettings = settings
-        val target = if (currentSettings.autoMatchCameraFov && detectedCameraFovDeg != null) {
+        val baseFov = if (currentSettings.autoMatchCameraFov && detectedCameraFovDeg != null) {
             detectedCameraFovDeg!!
         } else {
             currentSettings.fovDegrees
-        }
-        return target.coerceIn(38f, 92f)
+        }.coerceIn(38f, 92f)
+
+        val zoom = cameraZoomRatio.coerceIn(1f, 4f)
+        if (zoom <= 1.01f) return baseFov
+
+        // Exact optical pinhole zoom formula: fov_zoomed = 2 * atan(tan(fov/2) / zoom)
+        val halfRad = Math.toRadians((baseFov * 0.5f).toDouble())
+        val zoomedDeg = Math.toDegrees(2.0 * atan(tan(halfRad) / zoom.toDouble())).toFloat()
+        return zoomedDeg.coerceIn(12f, 92f)
     }
 
     private fun updateProjectionMatrix(fovDeg: Float) {
@@ -185,17 +225,30 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
     override fun onDrawFrame(gl: GL10?) {
         val currentSettings = settings
+
+        // Optional 30 FPS Battery Saver Eco Mode frame pacing
+        if (currentSettings.ecoMode30Fps) {
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = now - lastFrameStartMs
+            val targetMs = 33L
+            if (elapsed in 0 until targetMs) {
+                runCatching { Thread.sleep(targetMs - elapsed) }
+            }
+            lastFrameStartMs = SystemClock.elapsedRealtime()
+        }
+
         val liveCamera = isLiveCameraActive
         val nightRed = currentSettings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
         val targetFov = resolveEffectiveFov()
-        if (abs(targetFov - activeFovDeg) > 0.1f) {
+        if (abs(targetFov - activeFovDeg) > 0.08f) {
             updateProjectionMatrix(targetFov)
         }
 
         when {
             nightRed -> GLES30.glClearColor(0.05f, 0.008f, 0.008f, 1.0f)
             liveCamera -> GLES30.glClearColor(0.04f, 0.06f, 0.10f, 1.0f)
-            else -> GLES30.glClearColor(0.965f, 0.976f, 0.992f, 1.0f)
+            // Digital Sky Mode (Camera Off): crisp airy daylight sky tone
+            else -> GLES30.glClearColor(0.925f, 0.960f, 0.995f, 1.0f)
         }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
@@ -345,13 +398,30 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
 
-        // Compute True North MVP for real-world celestial & geographic layers
+        // Compute True North MVP for real-world celestial, star & geographic layers
         val geoZRot = if (hasLocationFix) declinationDeg else 0f
         Matrix.setIdentityM(trueNorthModelMatrix, 0)
         Matrix.rotateM(trueNorthModelMatrix, 0, geoZRot, 0f, 0f, 1f)
         Matrix.multiplyMM(trueNorthMvpMatrix, 0, vpMatrix, 0, trueNorthModelMatrix, 0)
 
-        // --- PASS 3: Sun & Moon Diurnal AR Path ---
+        // --- PASS 3: Polaris & Bright Stars Overlay ---
+        if (currentSettings.showStarsOverlay && hasLocationFix) {
+            starLayer.syncIfNeeded()
+            starLayer.draw(
+                lineProgram = lineProgram,
+                lineMvpHandle = lineMvpHandle,
+                lineColorHandle = lineColorHandle,
+                labelProgram = labelProgram,
+                labelMvpHandle = labelMvpHandle,
+                labelTextureHandle = labelTextureHandle,
+                labelAlphaHandle = labelAlphaHandle,
+                trueNorthMvpMatrix = trueNorthMvpMatrix,
+                opacity = opacity,
+                nightVisionRed = nightRed
+            )
+        }
+
+        // --- PASS 4: Vivid Sun & Moon Diurnal Ribbons + Sunrise/Sunset Horizon Markers ---
         if (currentSettings.showSunMoonPath && hasLocationFix) {
             celestialLayer.syncIfNeeded()
             celestialLayer.draw(
@@ -368,7 +438,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        // --- PASS 4: Geographic Cities, Peaks, Qibla, Waypoints & Target Sight-Lines ---
+        // --- PASS 5: Anti-Overlap Cities, Peaks, Qibla, Waypoints & Backtrack Trail ---
         cityLayer.syncIfNeeded()
         cityLayer.drawLines(
             lineProgram = lineProgram,
@@ -405,7 +475,6 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         val rawPixels = IntArray(width * height)
         buf.asIntBuffer().get(rawPixels)
 
-        // Flip vertically from OpenGL bottom-up to Android top-down and swap ABGR -> ARGB
         val flipped = IntArray(width * height)
         for (y in 0 until height) {
             val srcRow = y * width

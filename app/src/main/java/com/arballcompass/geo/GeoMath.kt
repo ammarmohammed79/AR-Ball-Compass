@@ -1,6 +1,9 @@
 package com.arballcompass.geo
 
+import com.arballcompass.model.AngleUnit
+import com.arballcompass.model.BacktrackPoint
 import com.arballcompass.model.CityLocation
+import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.CustomWaypoint
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.MarkerKind
@@ -17,15 +20,15 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
- * Spherical geodesy & field-measurement utilities:
- * - Haversine great-circle distance & True North initial bearing
- * - Signed azimuth delta for off-screen target arrows & haptic lock-on
- * - Unified visible markers resolver (Qibla, Custom Waypoints, Tracked Cities, Horizon Cities & Peaks)
- * - Clinometer slope grade (%) and object height estimation
+ * Spherical geodesy, smart anti-overlap label decluttering, true 3D peak elevation,
+ * angle/distance unit formatting, and field-measurement utilities.
  */
 object GeoMath {
 
     private const val EARTH_RADIUS_KM = 6371.0088
+    private const val EARTH_RADIUS_M = 6_371_008.8
+    // Effective Earth radius with standard atmospheric refraction coefficient k = 0.13
+    private const val EFFECTIVE_EARTH_RADIUS_M = EARTH_RADIUS_M / (1.0 - 0.13)
 
     fun distanceKm(
         lat1: Double,
@@ -63,6 +66,23 @@ object GeoMath {
     }
 
     /**
+     * Computes the true vertical elevation angle (degrees above/below astronomical horizon)
+     * of a target at [targetAltMeters] seen from [observerAltMeters] at [distanceKm] away,
+     * accounting for Earth curvature and standard atmospheric refraction.
+     */
+    fun computeTrueElevationAngleDeg(
+        observerAltMeters: Double,
+        targetAltMeters: Double,
+        distanceKm: Double
+    ): Float {
+        val distMeters = (distanceKm * 1000.0).coerceAtLeast(10.0)
+        val deltaH = targetAltMeters - observerAltMeters
+        val curvatureDrop = (distMeters * distMeters) / (2.0 * EFFECTIVE_EARTH_RADIUS_M)
+        val apparentDeltaH = deltaH - curvatureDrop
+        return Math.toDegrees(atan2(apparentDeltaH, distMeters)).toFloat().coerceIn(-12f, 65f)
+    }
+
+    /**
      * Shortest angular separation between two azimuths in degrees (0..180).
      */
     fun angularDiffDeg(a: Float, b: Float): Float {
@@ -81,11 +101,64 @@ object GeoMath {
     }
 
     /**
-     * Computes all visible 3D horizon markers with automatic anti-overlap elevation tiering:
-     * 1. Qibla (when enabled) — emerald-gold straight sight-line
-     * 2. Custom Waypoints (always visible regardless of range) — indigo straight sight-line
-     * 3. Tracked Target Cities (always visible regardless of range) — coral straight sight-line
-     * 4. Horizon Cities & Mountain Peaks within [horizonRangeKm]
+     * Converts degrees (0..360) to NATO Mils (0..6400).
+     */
+    fun degreesToNatoMils(deg: Float): Int {
+        val norm = OrientationMath.normalizeDegrees(deg)
+        return ((norm * 6400.0 / 360.0).roundToInt()) % 6400
+    }
+
+    fun formatHeading(deg: Float, unit: AngleUnit): String {
+        return when (unit) {
+            AngleUnit.DEGREES_360 -> String.format(Locale.US, "%03d°", deg.roundToInt() % 360)
+            AngleUnit.MILS_6400 -> String.format(Locale.US, "%04d mil", degreesToNatoMils(deg))
+        }
+    }
+
+    fun formatAngleDelta(deltaDeg: Float, unit: AngleUnit): String {
+        return when (unit) {
+            AngleUnit.DEGREES_360 -> String.format(Locale.US, "%.1f°", abs(deltaDeg))
+            AngleUnit.MILS_6400 -> String.format(Locale.US, "%d mil", (abs(deltaDeg) * 6400.0 / 360.0).roundToInt())
+        }
+    }
+
+    /**
+     * Estimates the conservative horizontal angular half-width (degrees) of a content-fitted
+     * 3D pill on the interior compass sphere, dynamically scaled by camera [zoomRatio].
+     */
+    fun estimatePillHalfWidthDeg(
+        marker: ResolvedCityMarker,
+        distanceUnit: DistanceUnit,
+        cityNameLanguage: CityNameLanguage,
+        zoomRatio: Float = 1f
+    ): Float {
+        val label = when (marker.kind) {
+            MarkerKind.QIBLA -> QiblaReference.shortLabel(cityNameLanguage)
+            MarkerKind.BACKTRACK_START -> if (cityNameLanguage == CityNameLanguage.ARABIC) "نقطة البداية" else "START"
+            else -> marker.city.displayName(cityNameLanguage)
+        }.take(14)
+        val distStr = formatDistance(marker.distanceKm, distanceUnit)
+        val peakExtra = if (marker.kind == MarkerKind.HORIZON_PEAK && marker.city.elevationMeters != null) 7 else 0
+        val totalChars = label.length + distStr.length + peakExtra + 3
+        // Tightly matches CityOverlayGlLayer's content-fitted quad width
+        val baseHalfDeg = (3.4f + totalChars * 0.34f).coerceIn(5.2f, 11.4f)
+        val zoomScale = (1f / zoomRatio.coerceIn(1f, 4f)).coerceIn(0.32f, 1f)
+        return baseHalfDeg * zoomScale
+    }
+
+    private data class PlacedPillBox(
+        val azimuthDeg: Float,
+        val halfWidthDeg: Float,
+        val elevationDeg: Float
+    )
+
+    /**
+     * Computes all visible 3D horizon markers with TRUE 2D angular anti-overlap decluttering:
+     * 1. Priority pinned targets (Qibla, Backtrack Start, Custom Waypoints, Tracked Cities) are always placed.
+     * 2. Horizon Cities & Mountain Peaks are packed across clean elevation tiers using exact pill angular widths;
+     *    if a dense azimuth sector has no collision-free slot, lower-priority horizon labels are cleanly
+     *    suppressed so pills NEVER overlap on screen.
+     * 3. Mountain peaks optionally use their true 3D physical elevation angle above the horizon.
      */
     fun computeVisibleCityMarkers(
         userLat: Double,
@@ -98,10 +171,15 @@ object GeoMath {
         qiblaModeEnabled: Boolean = false,
         customWaypoints: List<CustomWaypoint> = emptyList(),
         showMountainPeaks: Boolean = false,
-        peaks: List<CityLocation> = emptyList()
+        peaks: List<CityLocation> = emptyList(),
+        observerAltitudeMeters: Double = 0.0,
+        truePeakElevation: Boolean = true,
+        backtrackStart: BacktrackPoint? = null,
+        distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
+        cityNameLanguage: CityNameLanguage = CityNameLanguage.ENGLISH,
+        zoomRatio: Float = 1f
     ): List<ResolvedCityMarker> {
         val trackedKeys = trackedCities.map { it.name.lowercase(Locale.US) }.toSet()
-
         val priorityTargets = mutableListOf<ResolvedCityMarker>()
 
         if (qiblaModeEnabled) {
@@ -126,6 +204,25 @@ object GeoMath {
             )
         }
 
+        if (backtrackStart != null) {
+            val dKm = distanceKm(userLat, userLon, backtrackStart.latitude, backtrackStart.longitude)
+            priorityTargets.add(
+                ResolvedCityMarker(
+                    city = CityLocation(
+                        name = "Start Point",
+                        country = "Backtrack",
+                        latitude = backtrackStart.latitude,
+                        longitude = backtrackStart.longitude,
+                        arabicName = "نقطة البداية"
+                    ),
+                    trueBearingDeg = initialBearingDeg(userLat, userLon, backtrackStart.latitude, backtrackStart.longitude),
+                    distanceKm = dKm,
+                    isTrackedTarget = true,
+                    kind = MarkerKind.BACKTRACK_START
+                )
+            )
+        }
+
         for (wp in customWaypoints) {
             priorityTargets.add(
                 ResolvedCityMarker(
@@ -144,12 +241,19 @@ object GeoMath {
         }
 
         val trackedResolved = trackedCities.map { city ->
+            val dKm = distanceKm(userLat, userLon, city.latitude, city.longitude)
+            val trueElev = if (city.elevationMeters != null) {
+                computeTrueElevationAngleDeg(observerAltitudeMeters, city.elevationMeters.toDouble(), dKm)
+            } else {
+                0f
+            }
             ResolvedCityMarker(
                 city = city,
                 trueBearingDeg = initialBearingDeg(userLat, userLon, city.latitude, city.longitude),
-                distanceKm = distanceKm(userLat, userLon, city.latitude, city.longitude),
+                distanceKm = dKm,
                 isTrackedTarget = true,
-                kind = MarkerKind.TRACKED_CITY
+                kind = MarkerKind.TRACKED_CITY,
+                trueElevationDeg = trueElev
             )
         }.sortedBy { it.distanceKm }
         priorityTargets.addAll(trackedResolved)
@@ -176,55 +280,114 @@ object GeoMath {
             peaks.asSequence()
                 .filter { it.name.lowercase(Locale.US) !in trackedKeys }
                 .map { peak ->
+                    val dKm = distanceKm(userLat, userLon, peak.latitude, peak.longitude)
+                    val trueElev = if (peak.elevationMeters != null) {
+                        computeTrueElevationAngleDeg(observerAltitudeMeters, peak.elevationMeters.toDouble(), dKm)
+                    } else {
+                        0f
+                    }
                     ResolvedCityMarker(
                         city = peak,
                         trueBearingDeg = initialBearingDeg(userLat, userLon, peak.latitude, peak.longitude),
-                        distanceKm = distanceKm(userLat, userLon, peak.latitude, peak.longitude),
+                        distanceKm = dKm,
                         isTrackedTarget = false,
-                        kind = MarkerKind.HORIZON_PEAK
+                        kind = MarkerKind.HORIZON_PEAK,
+                        trueElevationDeg = trueElev
                     )
                 }
                 .filter { it.distanceKm in 1.0..horizonRangeKm }
                 .forEach { horizonCandidates.add(it) }
         }
 
-        val horizonResolved = horizonCandidates
+        val topPeaks = horizonCandidates
+            .filter { it.kind == MarkerKind.HORIZON_PEAK }
             .sortedBy { it.distanceKm }
-            .take(maxHorizonCities)
+            .take(5)
+        val topPeakKeys = topPeaks.map { it.city.name }.toSet()
+        val remainingHorizon = horizonCandidates
+            .filterNot { it.kind == MarkerKind.HORIZON_PEAK && it.city.name in topPeakKeys }
+            .sortedBy { it.distanceKm }
+        val horizonSorted = (topPeaks + remainingHorizon).take(maxHorizonCities)
 
         val result = mutableListOf<ResolvedCityMarker>()
-        val placedTiers = mutableListOf<Pair<Float, Int>>()
-        val targetElevationTiers = floatArrayOf(7.2f, 12.2f, 17.2f, 22.2f, 27.0f)
-        val horizonElevationTiers = floatArrayOf(4.6f, 9.4f, 14.2f, 19.0f, 23.8f)
+        val placed = mutableListOf<PlacedPillBox>()
 
-        for (marker in priorityTargets) {
-            val tier = pickAvailableTier(marker.trueBearingDeg, placedTiers, minSeparationDeg = 11f, maxTiers = targetElevationTiers.size)
-            placedTiers.add(marker.trueBearingDeg to tier)
-            result.add(marker.copy(elevationDeg = targetElevationTiers[tier]))
+        // Generous vertical separation (4.6° per row vs ~2.8° pill height) guarantees zero vertical overlap
+        val verticalClearanceDeg = (3.8f / zoomRatio.coerceIn(1f, 3f)).coerceIn(1.9f, 3.8f)
+        val horizontalMarginDeg = (1.6f / zoomRatio.coerceIn(1f, 3f)).coerceIn(0.7f, 1.6f)
+        val targetRows = floatArrayOf(5.8f, 10.6f, 15.4f, 20.2f, 25.0f, 29.8f, 34.6f)
+        val horizonRows = floatArrayOf(4.2f, 8.6f, 13.0f, 17.4f, 21.8f, 26.2f, 30.6f)
+
+        fun hasCollision(az: Float, halfW: Float, elev: Float): Boolean {
+            return placed.any { other ->
+                abs(elev - other.elevationDeg) < verticalClearanceDeg &&
+                    angularDiffDeg(az, other.azimuthDeg) < (halfW + other.halfWidthDeg + horizontalMarginDeg)
+            }
         }
 
-        for (marker in horizonResolved) {
-            val tier = pickAvailableTier(marker.trueBearingDeg, placedTiers, minSeparationDeg = 9.5f, maxTiers = horizonElevationTiers.size)
-            placedTiers.add(marker.trueBearingDeg to tier)
-            result.add(marker.copy(elevationDeg = horizonElevationTiers[tier]))
+        // 1. Place all priority targets (always kept, never culled)
+        for (marker in priorityTargets) {
+            val halfW = estimatePillHalfWidthDeg(marker, distanceUnit, cityNameLanguage, zoomRatio)
+            var chosenElev = targetRows.last()
+            for (rowElev in targetRows) {
+                if (!hasCollision(marker.trueBearingDeg, halfW, rowElev)) {
+                    chosenElev = rowElev
+                    break
+                }
+            }
+            placed.add(PlacedPillBox(marker.trueBearingDeg, halfW, chosenElev))
+            result.add(marker.copy(elevationDeg = chosenElev))
+        }
+
+        // 2. Place horizon cities & mountain peaks strictly without overlap
+        for (marker in horizonSorted) {
+            val halfW = estimatePillHalfWidthDeg(marker, distanceUnit, cityNameLanguage, zoomRatio)
+            val candidateRows: FloatArray = if (
+                marker.kind == MarkerKind.HORIZON_PEAK &&
+                truePeakElevation &&
+                marker.trueElevationDeg > 0.8f
+            ) {
+                // Start at true physical peak elevation (+2.5° above summit), then step upward if colliding
+                val basePeakElev = (marker.trueElevationDeg + 2.8f).coerceIn(4.6f, 32f)
+                floatArrayOf(
+                    basePeakElev,
+                    basePeakElev + 4.6f,
+                    basePeakElev + 9.2f,
+                    basePeakElev + 13.8f
+                )
+            } else {
+                horizonRows
+            }
+
+            var chosenElev: Float? = null
+            for (rowElev in candidateRows) {
+                if (rowElev <= 36f && !hasCollision(marker.trueBearingDeg, halfW, rowElev)) {
+                    chosenElev = rowElev
+                    break
+                }
+            }
+            // Strictly declutter: skip horizon city if every tier in that azimuth cone is full
+            if (chosenElev != null) {
+                placed.add(PlacedPillBox(marker.trueBearingDeg, halfW, chosenElev))
+                result.add(marker.copy(elevationDeg = chosenElev))
+            }
         }
 
         return result
     }
 
-    private fun pickAvailableTier(
-        azimuthDeg: Float,
-        placed: List<Pair<Float, Int>>,
-        minSeparationDeg: Float,
-        maxTiers: Int
-    ): Int {
-        for (tier in 0 until maxTiers) {
-            val conflict = placed.any { (otherAz, otherTier) ->
-                otherTier == tier && angularDiffDeg(azimuthDeg, otherAz) < minSeparationDeg
-            }
-            if (!conflict) return tier
+    fun computeTrailDistanceKm(points: List<BacktrackPoint>): Double {
+        if (points.size < 2) return 0.0
+        var total = 0.0
+        for (i in 1 until points.size) {
+            total += distanceKm(
+                points[i - 1].latitude,
+                points[i - 1].longitude,
+                points[i].latitude,
+                points[i].longitude
+            )
         }
-        return maxTiers - 1
+        return total
     }
 
     fun formatDistance(distanceKm: Double, unit: DistanceUnit): String {
@@ -244,6 +407,15 @@ object GeoMath {
                     miles < 10.0 -> String.format(Locale.US, "%.1f mi", miles)
                     miles < 1000.0 -> String.format(Locale.US, "%.0f mi", miles)
                     else -> String.format(Locale.US, "%,.0f mi", miles)
+                }
+            }
+            DistanceUnit.NAUTICAL_MILES -> {
+                val nm = distanceKm / 1.852
+                when {
+                    nm < 0.2 -> String.format(Locale.US, "%d m", (distanceKm * 1000.0).roundToInt())
+                    nm < 10.0 -> String.format(Locale.US, "%.1f NM", nm)
+                    nm < 1000.0 -> String.format(Locale.US, "%.0f NM", nm)
+                    else -> String.format(Locale.US, "%,.0f NM", nm)
                 }
             }
         }

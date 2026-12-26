@@ -27,7 +27,8 @@ class CelestialAndToolsTest {
         assertEquals("Equinox noon altitude should be ~57°", 56.7f, sun.altitudeDeg, 4f)
 
         val snap = CelestialMath.computeSnapshot(33.3152, 44.3661, cal.timeInMillis)
-        assertEquals(49, snap.sunPathPoints.size)
+        assertEquals(97, snap.sunPathPoints.size)
+        assertEquals(49, snap.moonPathPoints.size)
         assertTrue(snap.moon.illuminationFraction in 0f..1f)
         assertTrue(snap.moon.phaseName.isNotBlank())
     }

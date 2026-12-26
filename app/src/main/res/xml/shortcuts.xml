@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_qibla"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_qibla_short"
+        android:shortcutLongLabel="@string/shortcut_qibla_long">
+        <intent
+            android:action="com.arballcompass.action.QIBLA"
+            android:targetPackage="com.arballcompass"
+            android:targetClass="com.arballcompass.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_save_waypoint"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_waypoint_short"
+        android:shortcutLongLabel="@string/shortcut_waypoint_long">
+        <intent
+            android:action="com.arballcompass.action.SAVE_WAYPOINT"
+            android:targetPackage="com.arballcompass"
+            android:targetClass="com.arballcompass.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_night_vision"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_night_short"
+        android:shortcutLongLabel="@string/shortcut_night_long">
+        <intent
+            android:action="com.arballcompass.action.NIGHT_VISION"
+            android:targetPackage="com.arballcompass"
+            android:targetClass="com.arballcompass.MainActivity" />
+    </shortcut>
+</shortcuts>
