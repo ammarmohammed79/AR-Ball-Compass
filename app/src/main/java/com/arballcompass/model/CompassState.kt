@@ -19,6 +19,7 @@ data class LocationInfo(
     val altitudeMeters: Double = 0.0,
     val horizontalAccuracyMeters: Float = 0f,
     val declinationDegrees: Float = 0f,
+    val speedMps: Float = 0f,
     val hasFix: Boolean = false,
     val provider: String = ""
 )

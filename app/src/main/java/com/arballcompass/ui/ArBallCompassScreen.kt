@@ -39,13 +39,16 @@ import com.arballcompass.data.SettingsRepository
 import com.arballcompass.geo.CelestialMath
 import com.arballcompass.geo.GeoMath
 import com.arballcompass.geo.GpxKmlSerializer
+import com.arballcompass.geo.NavigationExtrasMath
 import com.arballcompass.geo.OpticalAlignmentMath
 import com.arballcompass.geo.StarCatalog
 import com.arballcompass.geo.WorldCitiesDatabase
 import com.arballcompass.gl.CityOverlayGlLayer
 import com.arballcompass.gl.SphereCompassGLView
 import com.arballcompass.gl.SphereCompassRenderer
+import com.arballcompass.model.AudioGuidanceMode
 import com.arballcompass.model.BacktrackPoint
+import com.arballcompass.model.CityLocation
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.CustomWaypoint
@@ -53,9 +56,12 @@ import com.arballcompass.model.EmfStatus
 import com.arballcompass.model.LockedTargetInfo
 import com.arballcompass.model.MarkerKind
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.OrientationSnapshot
 import com.arballcompass.model.QiblaReference
+import com.arballcompass.model.RouteStop
 import com.arballcompass.model.SensorAccuracy
 import com.arballcompass.model.UiVisualMode
+import com.arballcompass.sensor.AudioGuidanceEngine
 import com.arballcompass.sensor.LocationDeclinationManager
 import com.arballcompass.sensor.OrientationMath
 import com.arballcompass.sensor.OrientationSensorManager
@@ -68,6 +74,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -82,9 +89,9 @@ sealed interface ExternalLaunchCommand {
 }
 
 /**
- * Root screen of AR Ball Compass v1.4.0 uniting 3D AR sphere, High Contrast mode,
- * Sun/Moon Optical Calibration, Global Online Place Search, Aviation HUD Tape & Reticles,
- * Course Lock Corridor, Pro Geo-Stamped AR Photos, and Instant QR Target Share.
+ * Root screen of AR Ball Compass v1.5.0 uniting 3D AR sphere, Freeze-Frame, Built-in QR Scanner,
+ * Speedometer & Live ETA, Multi-Stop Route Auto-Advance, Interactive Map Picker, Quick Search &
+ * Colored Waypoint Categories, Audio/Sonar Bearing Guidance, High Contrast mode, and all tools.
  */
 @Composable
 fun ArBallCompassScreen(
@@ -102,9 +109,19 @@ fun ArBallCompassScreen(
     val sensorManager = remember { OrientationSensorManager(context) }
     val locationManager = remember { LocationDeclinationManager(context) }
     val sphereRenderer = remember { SphereCompassRenderer() }
+    val audioGuidance = remember { AudioGuidanceEngine(context) }
 
-    val orientationSnapshot by sensorManager.orientation.collectAsState()
+    DisposableEffect(audioGuidance) {
+        onDispose { audioGuidance.release() }
+    }
+
+    val liveOrientationSnapshot by sensorManager.orientation.collectAsState()
     val locationInfo by locationManager.locationInfo.collectAsState()
+
+    // #3 AR Freeze-Frame state (holds both live camera texture, 3D sphere & HUD telemetry)
+    var isFrozen by remember { mutableStateOf(false) }
+    var frozenOrientation by remember { mutableStateOf<OrientationSnapshot?>(null) }
+    val orientationSnapshot = if (isFrozen && frozenOrientation != null) frozenOrientation!! else liveOrientationSnapshot
 
     var detectedCameraFovDeg by remember { mutableStateOf<Float?>(null) }
     var cameraCapabilities by remember { mutableStateOf(CameraCapabilities()) }
@@ -127,6 +144,12 @@ fun ArBallCompassScreen(
 
     // Instant QR Location Share dialog target
     var qrShareTarget by remember { mutableStateOf<ShareableLocationTarget?>(null) }
+
+    // v1.5.0 modals & QR scanner overlay
+    var qrScanningActive by remember { mutableStateOf(false) }
+    var showQuickSearchDialog by remember { mutableStateOf(false) }
+    var showMapPickerDialog by remember { mutableStateOf(false) }
+    var showRoutePlannerDialog by remember { mutableStateOf(false) }
 
     // Offline Backtrack / Breadcrumb Trail
     var isBacktrackRecording by remember { mutableStateOf(false) }
@@ -313,6 +336,48 @@ fun ArBallCompassScreen(
     val zoomBucket = (zoomRatio * 4f).roundToInt()
     val backtrackStart = backtrackPoints.firstOrNull()
 
+    val routeProgress = remember(
+        locationInfo.hasFix,
+        locationInfo.latitude,
+        locationInfo.longitude,
+        settings.routeStops,
+        settings.activeRouteStopIndex,
+        settings.routeArrivalRadiusMeters
+    ) {
+        if (!locationInfo.hasFix || settings.routeStops.isEmpty()) {
+            null
+        } else {
+            NavigationExtrasMath.evaluateRouteProgress(
+                userLat = locationInfo.latitude,
+                userLon = locationInfo.longitude,
+                stops = settings.routeStops,
+                activeIndex = settings.activeRouteStopIndex,
+                arrivalRadiusMeters = settings.routeArrivalRadiusMeters
+            )
+        }
+    }
+
+    // #5 Auto-advance to the next Multi-Stop Route waypoint upon entering arrival radius
+    LaunchedEffect(routeProgress?.arrivedAtCurrentStop, routeProgress?.activeIndex, routeProgress?.hasNextStop) {
+        val rp = routeProgress ?: return@LaunchedEffect
+        if (rp.arrivedAtCurrentStop && rp.hasNextStop) {
+            val nextIdx = rp.activeIndex + 1
+            val nextName = settings.routeStops[nextIdx].displayName(settings.cityNameLanguage)
+            updateSettings(settings.copy(activeRouteStopIndex = nextIdx))
+            audioGuidance.playArrivalChime()
+            if (settings.hapticLockEnabled) {
+                hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+            statusMessage = AppStrings.pick(
+                settings.appLanguage,
+                "Arrived! Next stop: $nextName",
+                "وصلت! المحطة التالية: $nextName"
+            )
+        }
+    }
+
+    val activeRouteStop = routeProgress?.activeStop
+
     val visibleCityMarkers = remember(
         locationInfo.hasFix,
         latBucket,
@@ -327,6 +392,8 @@ fun ArBallCompassScreen(
         settings.trackedCities,
         settings.qiblaModeEnabled,
         settings.customWaypoints,
+        settings.hiddenWaypointCategories,
+        activeRouteStop,
         settings.distanceUnit,
         settings.cityNameLanguage,
         backtrackStart,
@@ -353,6 +420,8 @@ fun ArBallCompassScreen(
                 observerAltitudeMeters = locationInfo.altitudeMeters,
                 truePeakElevation = settings.truePeakElevation,
                 backtrackStart = backtrackStart,
+                hiddenWaypointCategories = settings.hiddenWaypointCategories,
+                activeRouteStop = activeRouteStop,
                 distanceUnit = settings.distanceUnit,
                 cityNameLanguage = settings.cityNameLanguage,
                 zoomRatio = zoomRatio
@@ -421,6 +490,7 @@ fun ArBallCompassScreen(
     LaunchedEffect(
         settings,
         isLiveCameraActive,
+        isFrozen,
         locationInfo,
         detectedCameraFovDeg,
         zoomRatio,
@@ -430,6 +500,7 @@ fun ArBallCompassScreen(
         starSkySnapshot
     ) {
         sensorManager.smoothingFactor = settings.smoothingFactor
+        sphereRenderer.setFrozen(isFrozen)
         sphereRenderer.updateSettings(settings, liveCameraActive = isLiveCameraActive)
         sphereRenderer.updateLocationDeclination(
             declination = locationInfo.declinationDegrees,
@@ -516,6 +587,38 @@ fun ArBallCompassScreen(
             zoomRatio = zoomRatio,
             torchEnabled = torchEnabled,
             exposureIndex = exposureIndex,
+            qrScanningEnabled = qrScanningActive,
+            onQrScanned = { outcome ->
+                qrScanningActive = false
+                val wp = outcome.waypoint
+                if (wp != null) {
+                    val scannedCity = CityLocation(
+                        name = wp.name,
+                        country = "QR Target",
+                        latitude = wp.latitude,
+                        longitude = wp.longitude
+                    )
+                    val deduped = settings.trackedCities.filterNot {
+                        abs(it.latitude - scannedCity.latitude) < 1e-5 && abs(it.longitude - scannedCity.longitude) < 1e-5
+                    }
+                    updateSettings(settings.copy(trackedCities = deduped + scannedCity))
+                    audioGuidance.playArrivalChime()
+                    if (settings.hapticLockEnabled) {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    }
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "QR target added: ${wp.name}",
+                        "تمت إضافة هدف QR: ${wp.name}"
+                    )
+                } else {
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "QR code did not contain location coordinates",
+                        "رمز QR لا يحتوي على إحداثيات موقع"
+                    )
+                }
+            },
             onVerticalFovDetected = { fov -> detectedCameraFovDeg = fov },
             onCapabilitiesDetected = { caps -> cameraCapabilities = caps }
         )
@@ -637,6 +740,105 @@ fun ArBallCompassScreen(
         }
     }
 
+    // #4 Compute live ETA for active route stop or primary tracked target
+    val primaryTargetForEta = remember(routeProgress, visibleCityMarkers) {
+        if (routeProgress != null) {
+            routeProgress.legDistanceKm
+        } else {
+            visibleCityMarkers.firstOrNull { it.kind == MarkerKind.TRACKED_CITY }?.distanceKm
+                ?: visibleCityMarkers.firstOrNull { it.isTrackedTarget }?.distanceKm
+        }
+    }
+    val activeEtaText = remember(primaryTargetForEta, locationInfo.speedMps) {
+        primaryTargetForEta?.let { distKm ->
+            NavigationExtrasMath.formatEta(
+                NavigationExtrasMath.computeEtaMinutes(distKm, locationInfo.speedMps)
+            )
+        }
+    }
+
+    // #9 Audio / Sonar Bearing Guidance & Voice Readout loops
+    val latestDisplayAzimuth = androidx.compose.runtime.rememberUpdatedState(displayAzimuth)
+    val latestTrueAzimuth = androidx.compose.runtime.rememberUpdatedState(trueAzimuth)
+    val latestCardinal = androidx.compose.runtime.rememberUpdatedState(OrientationMath.azimuthToCardinal(displayAzimuth))
+    val latestRouteProgress = androidx.compose.runtime.rememberUpdatedState(routeProgress)
+    val latestMarkers = androidx.compose.runtime.rememberUpdatedState(visibleCityMarkers)
+    val latestCourseLock = androidx.compose.runtime.rememberUpdatedState(courseLockTrueAzimuthDeg)
+    val latestSettings = androidx.compose.runtime.rememberUpdatedState(settings)
+
+    // Sonar proximity beep loop
+    LaunchedEffect(settings.audioGuidanceMode, isFrozen) {
+        val mode = settings.audioGuidanceMode
+        if (isFrozen || (mode != AudioGuidanceMode.SONAR && mode != AudioGuidanceMode.SONAR_AND_VOICE)) return@LaunchedEffect
+        while (true) {
+            val targetAz: Float? = latestCourseLock.value
+                ?: latestRouteProgress.value?.legBearingDeg
+                ?: latestMarkers.value.firstOrNull { it.isTrackedTarget }?.trueBearingDeg
+            if (targetAz != null) {
+                val err = GeoMath.angularDiffDeg(latestTrueAzimuth.value, targetAz)
+                val interval = NavigationExtrasMath.computeSonarIntervalMs(err)
+                if (interval != null) {
+                    audioGuidance.playSonarPip(isAligned = err <= 3f)
+                    delay(interval)
+                } else {
+                    delay(600L)
+                }
+            } else {
+                delay(800L)
+            }
+        }
+    }
+
+    // Periodic bilingual Voice Readout loop
+    LaunchedEffect(settings.audioGuidanceMode, isFrozen) {
+        val mode = settings.audioGuidanceMode
+        if (isFrozen || (mode != AudioGuidanceMode.VOICE && mode != AudioGuidanceMode.SONAR_AND_VOICE)) {
+            audioGuidance.stopSpeaking()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val s = latestSettings.value
+            val rp = latestRouteProgress.value
+            val primaryMarker = latestMarkers.value.firstOrNull { it.isTrackedTarget }
+            val targetName: String?
+            val targetBearing: Float?
+            val targetDistKm: Double?
+            when {
+                rp != null -> {
+                    targetName = rp.activeStop.displayName(s.cityNameLanguage)
+                    targetBearing = rp.legBearingDeg
+                    targetDistKm = rp.legDistanceKm
+                }
+                primaryMarker != null -> {
+                    targetName = if (primaryMarker.kind == MarkerKind.QIBLA) {
+                        QiblaReference.shortLabel(s.cityNameLanguage)
+                    } else {
+                        primaryMarker.city.displayName(s.cityNameLanguage)
+                    }
+                    targetBearing = primaryMarker.trueBearingDeg
+                    targetDistKm = primaryMarker.distanceKm
+                }
+                else -> {
+                    targetName = null
+                    targetBearing = null
+                    targetDistKm = null
+                }
+            }
+            val signedDelta = targetBearing?.let { GeoMath.signedAzimuthDiffDeg(latestTrueAzimuth.value, it) }
+            val utterance = NavigationExtrasMath.buildVoiceGuidanceUtterance(
+                headingDeg = latestDisplayAzimuth.value,
+                cardinal = latestCardinal.value,
+                targetName = targetName,
+                signedTargetDeltaDeg = signedDelta,
+                targetDistanceKm = targetDistKm,
+                distanceUnit = s.distanceUnit,
+                appLang = s.appLanguage
+            )
+            audioGuidance.speak(utterance, s.appLanguage)
+            delay(13_000L)
+        }
+    }
+
     val uiState = CompassUiState(
         displayAzimuthDeg = displayAzimuth,
         trueAzimuthDeg = trueAzimuth,
@@ -656,7 +858,8 @@ fun ArBallCompassScreen(
     )
 
     fun buildActivePhotoTargetLabel(): String? {
-        val priority = visibleCityMarkers.firstOrNull { it.kind == MarkerKind.TRACKED_CITY }
+        val priority = visibleCityMarkers.firstOrNull { it.kind == MarkerKind.ACTIVE_ROUTE_STOP }
+            ?: visibleCityMarkers.firstOrNull { it.kind == MarkerKind.TRACKED_CITY }
             ?: visibleCityMarkers.firstOrNull { it.isTrackedTarget }
             ?: visibleCityMarkers.minByOrNull { it.distanceKm }
             ?: return null
@@ -726,6 +929,16 @@ fun ArBallCompassScreen(
         return list
     }
 
+    fun addStopToRoute(stop: RouteStop) {
+        val updated = settings.routeStops + stop
+        updateSettings(settings.copy(routeStops = updated))
+        statusMessage = AppStrings.pick(
+            settings.appLanguage,
+            "Added to route (${updated.size} stops): ${stop.displayName(settings.cityNameLanguage)}",
+            "تمت الإضافة للمسار (${updated.size} محطات): ${stop.displayName(settings.cityNameLanguage)}"
+        )
+    }
+
     ArBallCompassTheme(
         sphereTheme = settings.sphereTheme,
         visualMode = settings.uiVisualMode
@@ -791,6 +1004,9 @@ fun ArBallCompassScreen(
                 opticalAlignTarget = opticalAlignTarget,
                 rawTrueAzimuthDeg = rawTrueAzimuth,
                 rawPitchDeg = orientationSnapshot.pitchDeg,
+                isFrozen = isFrozen,
+                routeProgress = routeProgress,
+                activeEtaText = activeEtaText,
                 isBacktrackRecording = isBacktrackRecording,
                 backtrackDistanceKm = backtrackDistanceKm,
                 cleanHudMode = cleanHudMode,
@@ -812,6 +1028,66 @@ fun ArBallCompassScreen(
                     } else {
                         AppStrings.pick(settings.appLanguage, "High Contrast OFF", "تم إيقاف التباين العالي")
                     }
+                },
+                onToggleFreeze = {
+                    val nextFrozen = !isFrozen
+                    if (nextFrozen) {
+                        frozenOrientation = liveOrientationSnapshot
+                        isFrozen = true
+                        statusMessage = AppStrings.pick(settings.appLanguage, "AR View Frozen — tap pills to inspect", "تم تجميد الشاشة — يمكنك النقر على المدن للمعاينة")
+                    } else {
+                        isFrozen = false
+                        frozenOrientation = null
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Live AR resumed", "تم استئناف البث المباشر")
+                    }
+                },
+                onOpenQuickSearch = { showQuickSearchDialog = true },
+                onOpenMapPicker = { showMapPickerDialog = true },
+                onOpenQrScanner = {
+                    if (!hasCameraPermission) {
+                        requestAllPermissions()
+                    } else {
+                        if (!settings.arCameraEnabled) {
+                            updateSettings(settings.copy(arCameraEnabled = true))
+                        }
+                        if (isFrozen) {
+                            isFrozen = false
+                            frozenOrientation = null
+                        }
+                        qrScanningActive = true
+                    }
+                },
+                onOpenRoutePlanner = { showRoutePlannerDialog = true },
+                onPrevRouteStop = {
+                    if (settings.activeRouteStopIndex > 0) {
+                        updateSettings(settings.copy(activeRouteStopIndex = settings.activeRouteStopIndex - 1))
+                    }
+                },
+                onNextRouteStop = {
+                    if (settings.activeRouteStopIndex < settings.routeStops.lastIndex) {
+                        updateSettings(settings.copy(activeRouteStopIndex = settings.activeRouteStopIndex + 1))
+                    }
+                },
+                onCycleAudioGuidance = {
+                    val nextMode = settings.audioGuidanceMode.next()
+                    updateSettings(settings.copy(audioGuidanceMode = nextMode))
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "Audio Guidance: ${nextMode.displayName}",
+                        "التوجيه الصوتي: ${nextMode.arabicName}"
+                    )
+                },
+                onAddMarkerToRoute = { marker ->
+                    addStopToRoute(
+                        RouteStop(
+                            id = UUID.randomUUID().toString(),
+                            name = marker.city.name,
+                            latitude = marker.city.latitude,
+                            longitude = marker.city.longitude,
+                            arabicName = marker.city.arabicName
+                        )
+                    )
+                    tappedMarker = null
                 },
                 onToggleCourseLock = {
                     if (courseLockDisplayAzimuthDeg == null) {
@@ -895,6 +1171,7 @@ fun ArBallCompassScreen(
                     if (settings.arCameraEnabled) {
                         torchEnabled = false
                         showExposureBar = false
+                        qrScanningActive = false
                         zoomRatio = 1f
                     }
                     updateSettings(settings.copy(arCameraEnabled = !settings.arCameraEnabled))
@@ -1007,7 +1284,19 @@ fun ArBallCompassScreen(
                 onRequestPermissions = { requestAllPermissions() }
             )
 
-            if (showFlatCompass) {
+            // #2 Live Built-In QR Scanner Viewfinder Overlay
+            if (qrScanningActive) {
+                QrScannerOverlay(
+                    torchEnabled = torchEnabled,
+                    hasFlashUnit = cameraCapabilities.hasFlashUnit,
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage,
+                    onToggleTorch = { torchEnabled = !torchEnabled },
+                    onClose = { qrScanningActive = false }
+                )
+            }
+
+            if (showFlatCompass && !qrScanningActive && !isFrozen) {
                 FlatCompassOverlay(
                     azimuthDeg = uiState.displayAzimuthDeg,
                     trueAzimuthDeg = uiState.trueAzimuthDeg,
@@ -1045,6 +1334,8 @@ fun ArBallCompassScreen(
                     onOpenSunMoonAlignment = {
                         opticalAlignTarget = OpticalAlignmentMath.CelestialTarget.SUN
                     },
+                    onOpenRoutePlanner = { showRoutePlannerDialog = true },
+                    onOpenMapPicker = { showMapPickerDialog = true },
                     onExportGpx = {
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                         exportGpxLauncher.launch("ARBallCompass_$stamp.gpx")
@@ -1053,6 +1344,81 @@ fun ArBallCompassScreen(
                         importGpxKmlLauncher.launch(arrayOf("*/*"))
                     },
                     onDismiss = { showSettingsSheet = false }
+                )
+            }
+
+            if (showQuickSearchDialog) {
+                QuickSearchDialog(
+                    settings = settings,
+                    location = locationInfo,
+                    nightRed = nightRed,
+                    onToggleCategoryVisibility = { cat ->
+                        val nextHidden = if (cat in settings.hiddenWaypointCategories) {
+                            settings.hiddenWaypointCategories - cat
+                        } else {
+                            settings.hiddenWaypointCategories + cat
+                        }
+                        updateSettings(settings.copy(hiddenWaypointCategories = nextHidden))
+                    },
+                    onTrackCity = { city ->
+                        val exists = settings.trackedCities.any { it.name.equals(city.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                        }
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Tracking ${city.displayName(settings.cityNameLanguage)} with red line",
+                            "تم تتبع ${city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                        )
+                    },
+                    onAddRouteStop = { stop -> addStopToRoute(stop) },
+                    onDismiss = { showQuickSearchDialog = false }
+                )
+            }
+
+            if (showMapPickerDialog) {
+                InteractiveMapPickerDialog(
+                    location = locationInfo,
+                    cameraTrueAzimuthDeg = trueAzimuth,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onTrackPoint = { city ->
+                        updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Tracking map pin: ${city.name}",
+                            "تم تتبع نقطة الخريطة: ${city.name}"
+                        )
+                    },
+                    onSaveWaypoint = { wp ->
+                        updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Saved pin: ${wp.name}",
+                            "تم حفظ النقطة: ${wp.name}"
+                        )
+                    },
+                    onAddRouteStop = { stop -> addStopToRoute(stop) },
+                    onDismiss = { showMapPickerDialog = false }
+                )
+            }
+
+            if (showRoutePlannerDialog) {
+                RoutePlannerDialog(
+                    settings = settings,
+                    location = locationInfo,
+                    nightRed = nightRed,
+                    onUpdateRoute = { stops, idx, radius ->
+                        updateSettings(
+                            settings.copy(
+                                routeStops = stops,
+                                activeRouteStopIndex = idx,
+                                routeArrivalRadiusMeters = radius
+                            )
+                        )
+                    },
+                    onOpenMapPicker = { showMapPickerDialog = true },
+                    onDismiss = { showRoutePlannerDialog = false }
                 )
             }
 

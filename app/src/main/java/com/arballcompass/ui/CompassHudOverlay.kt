@@ -33,15 +33,23 @@ import androidx.compose.material.icons.rounded.GpsNotFixed
 import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -66,7 +74,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arballcompass.geo.CelestialMath
 import com.arballcompass.geo.GeoMath
+import com.arballcompass.geo.NavigationExtrasMath
 import com.arballcompass.geo.OpticalAlignmentMath
+import com.arballcompass.model.AudioGuidanceMode
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.EmfStatus
@@ -119,6 +129,9 @@ fun CompassHudOverlay(
     opticalAlignTarget: OpticalAlignmentMath.CelestialTarget?,
     rawTrueAzimuthDeg: Float,
     rawPitchDeg: Float,
+    isFrozen: Boolean,
+    routeProgress: NavigationExtrasMath.RouteProgress?,
+    activeEtaText: String?,
     isBacktrackRecording: Boolean,
     backtrackDistanceKm: Double,
     cleanHudMode: Boolean,
@@ -126,6 +139,15 @@ fun CompassHudOverlay(
     statusMessage: String?,
     onToggleNorthMode: () -> Unit,
     onToggleHighContrast: () -> Unit,
+    onToggleFreeze: () -> Unit,
+    onOpenQuickSearch: () -> Unit,
+    onOpenMapPicker: () -> Unit,
+    onOpenQrScanner: () -> Unit,
+    onOpenRoutePlanner: () -> Unit,
+    onPrevRouteStop: () -> Unit,
+    onNextRouteStop: () -> Unit,
+    onCycleAudioGuidance: () -> Unit,
+    onAddMarkerToRoute: (ResolvedCityMarker) -> Unit,
     onToggleCourseLock: () -> Unit,
     onClearCourseLock: () -> Unit,
     onOpenQrShareCurrent: () -> Unit,
@@ -315,6 +337,17 @@ fun CompassHudOverlay(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (isFrozen) {
+                        CompactTopBadge(
+                            icon = Icons.Rounded.PauseCircle,
+                            text = AppStrings.pick(appLang, "FROZEN • Tap", "مجمّد • استئناف"),
+                            tint = Color(0xFF0284C7),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onToggleFreeze
+                        )
+                    }
+
                     if (isLiveCamera) {
                         CompactTopBadge(
                             icon = Icons.Rounded.ZoomIn,
@@ -327,6 +360,19 @@ fun CompassHudOverlay(
                             nightRed = nightRed,
                             highContrast = highContrast,
                             onClick = onCycleZoom
+                        )
+                    }
+
+                    if (settings.showSpeedAndEta && uiState.location.hasFix) {
+                        val spdStr = NavigationExtrasMath.formatSpeed(uiState.location.speedMps, settings.distanceUnit)
+                        val etaSuffix = if (!activeEtaText.isNullOrBlank() && activeEtaText != "--") " • $activeEtaText" else ""
+                        CompactTopBadge(
+                            icon = Icons.Rounded.Speed,
+                            text = "$spdStr$etaSuffix",
+                            tint = if (uiState.location.speedMps > 0.5f) GpsGreen else accent,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = null
                         )
                     }
 
@@ -410,7 +456,7 @@ fun CompassHudOverlay(
             }
         }
 
-        // 4. Bottom Interactive Dock: Toast + Optical Alignment + Tapped Card + EV + Clinometer + Radar & Tools + Main Bar
+        // 4. Bottom Interactive Dock: Toast + Route Progress + Optical Alignment + Tapped Card + EV + Clinometer + Radar & Tools + Main Bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -436,6 +482,22 @@ fun CompassHudOverlay(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+
+            if (routeProgress != null) {
+                RouteProgressHudCard(
+                    progress = routeProgress,
+                    cityLang = settings.cityNameLanguage,
+                    distanceUnit = settings.distanceUnit,
+                    angleUnit = settings.angleUnit,
+                    etaText = activeEtaText,
+                    nightRed = nightRed,
+                    highContrast = highContrast,
+                    appLang = appLang,
+                    onPrevStop = onPrevRouteStop,
+                    onNextStop = onNextRouteStop,
+                    onOpenPlanner = onOpenRoutePlanner
+                )
             }
 
             if (opticalAlignTarget != null) {
@@ -470,6 +532,7 @@ fun CompassHudOverlay(
                     onToggleTrackRedLine = { onToggleTrackMarker(tappedMarker) },
                     onOpenInMaps = { onOpenMarkerInMaps(tappedMarker) },
                     onShareQr = { onShareMarkerQr(tappedMarker) },
+                    onAddToRoute = { onAddMarkerToRoute(tappedMarker) },
                     onDismiss = onDismissTappedMarker
                 )
             }
@@ -532,6 +595,83 @@ fun CompassHudOverlay(
                             nightRed = nightRed,
                             highContrast = highContrast,
                             onClick = onToggleHighContrast
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.FREEZE_FRAME in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = if (isFrozen) Icons.Rounded.PlayCircle else Icons.Rounded.PauseCircle,
+                            contentDescription = "Freeze Frame",
+                            label = if (isFrozen) AppStrings.pick(appLang, "Resume", "استئناف") else AppStrings.pick(appLang, "Freeze", "تجميد"),
+                            active = isFrozen,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onToggleFreeze
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.QUICK_SEARCH in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = "Quick Search",
+                            label = AppStrings.pick(appLang, "Search", "بحث"),
+                            active = settings.hiddenWaypointCategories.isNotEmpty(),
+                            activeColor = if (nightRed) NightRedInk else accent,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onOpenQuickSearch
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.MAP_PICKER in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Map,
+                            contentDescription = "Interactive Map Picker",
+                            label = AppStrings.pick(appLang, "Map", "خريطة"),
+                            active = false,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onOpenMapPicker
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.QR_SCANNER in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.QrCodeScanner,
+                            contentDescription = "Scan QR Target",
+                            label = AppStrings.pick(appLang, "Scan", "مسح QR"),
+                            active = false,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onOpenQrScanner
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.ROUTE_PLANNER in enabledTools) {
+                        QuickRoundToolButton(
+                            icon = Icons.Rounded.Route,
+                            contentDescription = "Multi-Stop Route",
+                            label = AppStrings.pick(appLang, "Route", "مسار"),
+                            active = settings.routeStops.isNotEmpty(),
+                            activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onOpenRoutePlanner
+                        )
+                    }
+                    if (com.arballcompass.model.QuickTool.AUDIO_GUIDANCE in enabledTools) {
+                        val audioOn = settings.audioGuidanceMode != AudioGuidanceMode.OFF
+                        QuickRoundToolButton(
+                            icon = if (audioOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                            contentDescription = "Audio & Sonar Guidance",
+                            label = AppStrings.pick(
+                                appLang,
+                                if (audioOn) settings.audioGuidanceMode.shortLabel else "Audio",
+                                if (audioOn) settings.audioGuidanceMode.arabicName.take(6) else "صوت"
+                            ),
+                            active = audioOn,
+                            activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = onCycleAudioGuidance
                         )
                     }
                     if (com.arballcompass.model.QuickTool.COURSE_LOCK in enabledTools) {

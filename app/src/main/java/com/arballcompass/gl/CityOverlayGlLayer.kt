@@ -194,12 +194,20 @@ class CityOverlayGlLayer {
                     namePaint.color = Color.parseColor("#78350F")
                     distPaint.color = Color.parseColor("#B45309")
                 }
+                MarkerKind.ACTIVE_ROUTE_STOP -> {
+                    bgPaint.color = Color.parseColor("#F5E0F2FE")
+                    borderPaint.color = Color.parseColor("#0284C7")
+                    iconPaint.color = Color.parseColor("#0284C7")
+                    namePaint.color = Color.parseColor("#0C4A6E")
+                    distPaint.color = Color.parseColor("#0369A1")
+                }
                 MarkerKind.CUSTOM_WAYPOINT -> {
-                    bgPaint.color = Color.parseColor("#F5EEF2FF")
-                    borderPaint.color = Color.parseColor("#4F46E5")
-                    iconPaint.color = Color.parseColor("#4F46E5")
-                    namePaint.color = Color.parseColor("#1E1B4B")
-                    distPaint.color = Color.parseColor("#4338CA")
+                    val cat = marker.waypointCategory ?: com.arballcompass.model.WaypointCategory.GENERAL
+                    bgPaint.color = cat.bgHex.toInt()
+                    borderPaint.color = cat.colorHex.toInt()
+                    iconPaint.color = cat.colorHex.toInt()
+                    namePaint.color = cat.darkTextHex.toInt()
+                    distPaint.color = cat.colorHex.toInt()
                 }
                 MarkerKind.TRACKED_CITY -> {
                     bgPaint.color = Color.parseColor("#F5FFFFFF")

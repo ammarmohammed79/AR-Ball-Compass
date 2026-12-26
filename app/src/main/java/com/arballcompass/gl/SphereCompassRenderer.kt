@@ -107,6 +107,9 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     @Volatile
     private var courseLockOffCourse: Boolean = false
 
+    @Volatile
+    private var isFrozen: Boolean = false
+
     private var cachedCourseAzimuthDeg: Float = Float.NaN
     private var courseCorridorBuffer: FloatBuffer? = null
     private var courseCorridorVertexCount: Int = 0
@@ -118,6 +121,10 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private var viewportHeight = 1
     private var activeFovDeg = 62f
     private var lastFrameStartMs = 0L
+
+    fun setFrozen(frozen: Boolean) {
+        isFrozen = frozen
+    }
 
     fun findTappedMarker(
         tapX: Float,
@@ -306,13 +313,17 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
+        val frozen = isFrozen
+
         // --- PASS 0: Live Rear Camera Feed inside OpenGL ES 3.0 ---
         if (liveCamera) {
-            cameraBackground.draw(viewportWidth, viewportHeight)
+            cameraBackground.draw(viewportWidth, viewportHeight, frozen = frozen)
         }
 
-        synchronized(matrixLock) {
-            System.arraycopy(latestViewMatrix, 0, viewMatrix, 0, 16)
+        if (!frozen) {
+            synchronized(matrixLock) {
+                System.arraycopy(latestViewMatrix, 0, viewMatrix, 0, 16)
+            }
         }
 
         val manualPitch = currentSettings.manualPitchOffsetDeg.coerceIn(-25f, 25f)
@@ -326,14 +337,16 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         }
 
         val manualHeading = currentSettings.manualHeadingOffsetDeg.coerceIn(-60f, 60f)
-        val targetZRot = OrientationMath.sphereModelZRotationDeg(
-            declinationDeg = declinationDeg,
-            northMode = currentSettings.northMode,
-            hasLocationFix = hasLocationFix
-        ) + manualHeading
-        currentSphereZRotDeg += (targetZRot - currentSphereZRotDeg) * 0.14f
-        if (abs(targetZRot - currentSphereZRotDeg) < 0.02f) {
-            currentSphereZRotDeg = targetZRot
+        if (!frozen) {
+            val targetZRot = OrientationMath.sphereModelZRotationDeg(
+                declinationDeg = declinationDeg,
+                northMode = currentSettings.northMode,
+                hasLocationFix = hasLocationFix
+            ) + manualHeading
+            currentSphereZRotDeg += (targetZRot - currentSphereZRotDeg) * 0.14f
+            if (abs(targetZRot - currentSphereZRotDeg) < 0.02f) {
+                currentSphereZRotDeg = targetZRot
+            }
         }
 
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, effectiveView, 0)

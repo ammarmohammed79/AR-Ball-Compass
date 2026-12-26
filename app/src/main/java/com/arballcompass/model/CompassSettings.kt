@@ -45,8 +45,23 @@ enum class ReticleStyle(val displayName: String, val arabicName: String) {
     MINIMAL_DOT("Minimal Dot", "نقطة بسيطة")
 }
 
+enum class AudioGuidanceMode(val displayName: String, val arabicName: String, val shortLabel: String) {
+    OFF("Off", "إيقاف", "Off"),
+    SONAR("Sonar Beep", "نبض رادار", "Sonar"),
+    VOICE("Voice Readout", "نطق صوتي", "Voice"),
+    SONAR_AND_VOICE("Sonar + Voice", "رادار + صوت", "Both");
+
+    fun next(): AudioGuidanceMode = entries[(ordinal + 1) % entries.size]
+}
+
 enum class QuickTool(val displayName: String, val arabicName: String) {
     HIGH_CONTRAST("Contrast", "تباين"),
+    FREEZE_FRAME("Freeze AR", "تجميد"),
+    QUICK_SEARCH("Quick Search", "بحث سريع"),
+    MAP_PICKER("Map Picker", "الخريطة"),
+    QR_SCANNER("Scan QR", "مسح QR"),
+    ROUTE_PLANNER("Route", "المسار"),
+    AUDIO_GUIDANCE("Audio Guide", "توجيه صوتي"),
     COURSE_LOCK("Course Lock", "قفل المسار"),
     QR_SHARE("QR Share", "مشاركة QR"),
     QIBLA("Qibla", "القبلة"),
@@ -97,6 +112,12 @@ data class CompassSettings(
     val showAviationTape: Boolean = false,
     val reticleStyle: ReticleStyle = ReticleStyle.STANDARD,
     val proPhotoGeoStamp: Boolean = true,
+    val showSpeedAndEta: Boolean = true,
+    val routeArrivalRadiusMeters: Int = 35,
+    val audioGuidanceMode: AudioGuidanceMode = AudioGuidanceMode.OFF,
+    val hiddenWaypointCategories: Set<WaypointCategory> = emptySet(),
+    val routeStops: List<RouteStop> = emptyList(),
+    val activeRouteStopIndex: Int = 0,
     val appLanguage: AppLanguage = AppLanguage.ENGLISH,
     val cityNameLanguage: CityNameLanguage = CityNameLanguage.ENGLISH,
     val arCameraEnabled: Boolean = true,

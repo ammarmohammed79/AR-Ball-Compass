@@ -145,11 +145,11 @@ class CameraBackgroundGlLayer {
      * Updates the latest camera frame if available and draws it full-screen with center-crop
      * aspect preservation. Returns true if a live camera frame was rendered.
      */
-    fun draw(viewportWidth: Int, viewportHeight: Int): Boolean {
+    fun draw(viewportWidth: Int, viewportHeight: Int, frozen: Boolean = false): Boolean {
         val st = surfaceTexture ?: return false
         if (oesTextureId == 0 || program == 0) return false
 
-        if (frameAvailable) {
+        if (!frozen && frameAvailable) {
             frameAvailable = false
             runCatching {
                 st.updateTexImage()

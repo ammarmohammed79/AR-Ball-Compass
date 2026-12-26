@@ -14,10 +14,13 @@ import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.PathThickness
 import com.arballcompass.model.PlaceCategory
+import com.arballcompass.model.AudioGuidanceMode
 import com.arballcompass.model.QuickTool
 import com.arballcompass.model.ReticleStyle
+import com.arballcompass.model.RouteStop
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
+import com.arballcompass.model.WaypointCategory
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,6 +31,10 @@ class SettingsRepository(context: Context) {
 
     fun load(): CompassSettings {
         val quickToolsVersion = prefs.getInt(KEY_QUICK_TOOLS_VERSION, 0)
+        val loadedStops = deserializeRouteStops(prefs.getString(KEY_ROUTE_STOPS, "[]"))
+        val loadedStopIdx = prefs.getInt(KEY_ROUTE_STOP_INDEX, 0)
+            .coerceIn(0, (loadedStops.size - 1).coerceAtLeast(0))
+
         return CompassSettings(
             northMode = runCatching {
                 NorthMode.valueOf(prefs.getString(KEY_NORTH_MODE, NorthMode.TRUE_NORTH.name)!!)
@@ -41,6 +48,14 @@ class SettingsRepository(context: Context) {
                 ReticleStyle.valueOf(prefs.getString(KEY_RETICLE_STYLE, ReticleStyle.STANDARD.name)!!)
             }.getOrDefault(ReticleStyle.STANDARD),
             proPhotoGeoStamp = prefs.getBoolean(KEY_PRO_PHOTO_STAMP, true),
+            showSpeedAndEta = prefs.getBoolean(KEY_SPEED_ETA, true),
+            routeArrivalRadiusMeters = prefs.getInt(KEY_ROUTE_ARRIVAL_RADIUS, 35).coerceIn(15, 500),
+            audioGuidanceMode = runCatching {
+                AudioGuidanceMode.valueOf(prefs.getString(KEY_AUDIO_GUIDANCE, AudioGuidanceMode.OFF.name)!!)
+            }.getOrDefault(AudioGuidanceMode.OFF),
+            hiddenWaypointCategories = deserializeHiddenCategories(prefs.getString(KEY_HIDDEN_WP_CATS, "")),
+            routeStops = loadedStops,
+            activeRouteStopIndex = loadedStopIdx,
             appLanguage = runCatching {
                 AppLanguage.valueOf(prefs.getString(KEY_APP_LANG, AppLanguage.ENGLISH.name)!!)
             }.getOrDefault(AppLanguage.ENGLISH),
@@ -115,6 +130,12 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_AVIATION_TAPE, settings.showAviationTape)
             .putString(KEY_RETICLE_STYLE, settings.reticleStyle.name)
             .putBoolean(KEY_PRO_PHOTO_STAMP, settings.proPhotoGeoStamp)
+            .putBoolean(KEY_SPEED_ETA, settings.showSpeedAndEta)
+            .putInt(KEY_ROUTE_ARRIVAL_RADIUS, settings.routeArrivalRadiusMeters)
+            .putString(KEY_AUDIO_GUIDANCE, settings.audioGuidanceMode.name)
+            .putString(KEY_HIDDEN_WP_CATS, settings.hiddenWaypointCategories.joinToString(",") { it.name })
+            .putString(KEY_ROUTE_STOPS, serializeRouteStops(settings.routeStops))
+            .putInt(KEY_ROUTE_STOP_INDEX, settings.activeRouteStopIndex)
             .putString(KEY_APP_LANG, settings.appLanguage.name)
             .putString(KEY_CITY_LANG, settings.cityNameLanguage.name)
             .putBoolean(KEY_AR_CAMERA, settings.arCameraEnabled)
@@ -165,13 +186,64 @@ class SettingsRepository(context: Context) {
                 .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
                 .toMutableSet()
         }
-        // Automatically surface newly introduced v1.4.0 dock tools on upgrade
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 2) {
             parsed.add(QuickTool.HIGH_CONTRAST)
             parsed.add(QuickTool.COURSE_LOCK)
             parsed.add(QuickTool.QR_SHARE)
         }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.FREEZE_FRAME)
+            parsed.add(QuickTool.QUICK_SEARCH)
+            parsed.add(QuickTool.MAP_PICKER)
+            parsed.add(QuickTool.QR_SCANNER)
+            parsed.add(QuickTool.ROUTE_PLANNER)
+            parsed.add(QuickTool.AUDIO_GUIDANCE)
+        }
         return parsed
+    }
+
+    private fun deserializeHiddenCategories(raw: String?): Set<WaypointCategory> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(",")
+            .mapNotNull { name -> runCatching { WaypointCategory.valueOf(name.trim()) }.getOrNull() }
+            .toSet()
+    }
+
+    private fun serializeRouteStops(stops: List<RouteStop>): String {
+        val arr = JSONArray()
+        for (s in stops) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("name", s.name)
+                    put("lat", s.latitude)
+                    put("lon", s.longitude)
+                    if (s.arabicName.isNotBlank()) put("ar", s.arabicName)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeRouteStops(raw: String?): List<RouteStop> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        RouteStop(
+                            id = obj.getString("id"),
+                            name = obj.getString("name"),
+                            latitude = obj.getDouble("lat"),
+                            longitude = obj.getDouble("lon"),
+                            arabicName = obj.optString("ar", "")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun serializeCities(cities: List<CityLocation>): String {
@@ -231,6 +303,7 @@ class SettingsRepository(context: Context) {
                     put("lat", wp.latitude)
                     put("lon", wp.longitude)
                     put("alt", wp.altitudeMeters)
+                    put("cat", wp.category.name)
                 }
             )
         }
@@ -244,13 +317,17 @@ class SettingsRepository(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
+                    val cat = runCatching {
+                        WaypointCategory.valueOf(obj.optString("cat", WaypointCategory.GENERAL.name))
+                    }.getOrDefault(WaypointCategory.GENERAL)
                     add(
                         CustomWaypoint(
                             id = obj.getString("id"),
                             name = obj.getString("name"),
                             latitude = obj.getDouble("lat"),
                             longitude = obj.getDouble("lon"),
-                            altitudeMeters = obj.optDouble("alt", 0.0)
+                            altitudeMeters = obj.optDouble("alt", 0.0),
+                            category = cat
                         )
                     )
                 }
@@ -260,13 +337,19 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 2
+        const val CURRENT_QUICK_TOOLS_VERSION = 3
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
         const val KEY_AVIATION_TAPE = "show_aviation_tape"
         const val KEY_RETICLE_STYLE = "reticle_style"
         const val KEY_PRO_PHOTO_STAMP = "pro_photo_geo_stamp"
+        const val KEY_SPEED_ETA = "show_speed_eta"
+        const val KEY_ROUTE_ARRIVAL_RADIUS = "route_arrival_radius_m"
+        const val KEY_AUDIO_GUIDANCE = "audio_guidance_mode"
+        const val KEY_HIDDEN_WP_CATS = "hidden_waypoint_categories"
+        const val KEY_ROUTE_STOPS = "route_stops"
+        const val KEY_ROUTE_STOP_INDEX = "active_route_stop_index"
         const val KEY_APP_LANG = "app_language"
         const val KEY_CITY_LANG = "city_name_language"
         const val KEY_AR_CAMERA = "ar_camera_enabled"

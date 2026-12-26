@@ -164,9 +164,10 @@ private fun OffScreenArrowPill(
 ) {
     val accentColor = when {
         nightRed -> NightRedInk
+        marker.kind == MarkerKind.ACTIVE_ROUTE_STOP -> Color(0xFF0284C7)
         marker.kind == MarkerKind.QIBLA -> Color(0xFF059669)
         marker.kind == MarkerKind.BACKTRACK_START -> Color(0xFFD97706)
-        marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF4F46E5)
+        marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(marker.waypointCategory?.colorHex ?: 0xFF4F46E5)
         else -> Color(0xFFE11D48)
     }
     val bg = if (nightRed) NightRedPill else LightSurfacePill
@@ -295,9 +296,10 @@ fun MiniPolarRadar(
                 val dotColor = when {
                     nightRed && m.isTrackedTarget -> Color(0xFFFF6B6B)
                     nightRed -> Color(0xAAEF4444)
+                    m.kind == MarkerKind.ACTIVE_ROUTE_STOP -> Color(0xFF0284C7)
                     m.kind == MarkerKind.QIBLA -> Color(0xFF059669)
                     m.kind == MarkerKind.BACKTRACK_START -> Color(0xFFD97706)
-                    m.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF4F46E5)
+                    m.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(m.waypointCategory?.colorHex ?: 0xFF4F46E5)
                     m.kind == MarkerKind.TRACKED_CITY -> Color(0xFFE11D48)
                     m.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
                     m.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
@@ -640,6 +642,7 @@ fun SaveWaypointDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(AppStrings.pick(appLang, "Parked Car", "موقف السيارة")) }
+    var selectedCategory by remember { mutableStateOf(com.arballcompass.model.WaypointCategory.GENERAL) }
     var useCurrentGps by remember { mutableStateOf(location.hasFix) }
     var latInput by remember {
         mutableStateOf(if (location.hasFix) String.format(Locale.US, "%.5f", location.latitude) else "")
@@ -711,6 +714,13 @@ fun SaveWaypointDialog(
                     label = { Text(AppStrings.pick(appLang, "Waypoint Name", "اسم الموقع")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
+                )
+
+                WaypointCategoryPickerRow(
+                    selected = selectedCategory,
+                    appLang = appLang,
+                    nightRed = nightRed,
+                    onSelect = { selectedCategory = it }
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -821,7 +831,8 @@ fun SaveWaypointDialog(
                             name = cleanName,
                             latitude = lat,
                             longitude = lon,
-                            altitudeMeters = if (useCurrentGps) location.altitudeMeters else 0.0
+                            altitudeMeters = if (useCurrentGps) location.altitudeMeters else 0.0,
+                            category = selectedCategory
                         )
                     )
                 }
@@ -839,7 +850,7 @@ fun SaveWaypointDialog(
 
 /**
  * Interactive Tap-on-AR Info Card shown when the user taps any 3D city, peak,
- * landmark, airport, Qibla, or waypoint pill on the live compass sphere.
+ * landmark, airport, Qibla, route stop, or waypoint pill on the live compass sphere.
  */
 @Composable
 fun TappedMarkerInfoCard(
@@ -853,6 +864,7 @@ fun TappedMarkerInfoCard(
     onToggleTrackRedLine: () -> Unit,
     onOpenInMaps: () -> Unit,
     onShareQr: () -> Unit = {},
+    onAddToRoute: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -862,16 +874,18 @@ fun TappedMarkerInfoCard(
     val muted = if (nightRed) NightRedInkMuted else InkSecondary
     val accent = when {
         nightRed -> NightRedInk
+        marker.kind == MarkerKind.ACTIVE_ROUTE_STOP -> Color(0xFF0284C7)
         marker.kind == MarkerKind.QIBLA -> Color(0xFF059669)
         marker.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
         marker.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
         marker.kind == MarkerKind.HORIZON_AIRPORT -> Color(0xFF7C3AED)
-        marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(0xFF4F46E5)
+        marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(marker.waypointCategory?.colorHex ?: 0xFF4F46E5)
         marker.kind == MarkerKind.TRACKED_CITY -> Color(0xFFE11D48)
         else -> MaterialTheme.colorScheme.primary
     }
 
     val categoryLabel = when (marker.kind) {
+        MarkerKind.ACTIVE_ROUTE_STOP -> AppStrings.pick(appLang, "ACTIVE ROUTE STOP", "محطة المسار الحالية")
         MarkerKind.QIBLA -> AppStrings.pick(appLang, "QIBLA DIRECTION", "اتجاه القبلة")
         MarkerKind.HORIZON_PEAK -> AppStrings.pick(appLang, "MOUNTAIN PEAK", "قمة جبلية")
         MarkerKind.HORIZON_LANDMARK -> AppStrings.pick(appLang, "HISTORICAL LANDMARK", "معلم تاريخي")
@@ -896,7 +910,8 @@ fun TappedMarkerInfoCard(
 
     val canToggleRedTrack = marker.kind != MarkerKind.QIBLA &&
         marker.kind != MarkerKind.CUSTOM_WAYPOINT &&
-        marker.kind != MarkerKind.BACKTRACK_START
+        marker.kind != MarkerKind.BACKTRACK_START &&
+        marker.kind != MarkerKind.ACTIVE_ROUTE_STOP
 
     Column(
         modifier = modifier
@@ -991,7 +1006,7 @@ fun TappedMarkerInfoCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (canToggleRedTrack) {
                 Box(
@@ -1006,13 +1021,32 @@ fun TappedMarkerInfoCard(
                 ) {
                     Text(
                         text = if (isCurrentlyTracked) {
-                            AppStrings.pick(appLang, "Remove Red Line", "إزالة الخط الأحمر")
+                            AppStrings.pick(appLang, "Untrack", "إزالة الخط")
                         } else {
-                            AppStrings.pick(appLang, "Track Red Line", "تتبع بخط أحمر")
+                            AppStrings.pick(appLang, "Red Line", "خط أحمر")
                         },
                         color = if (isCurrentlyTracked) Color(0xFFE11D48) else Color.White,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (onAddToRoute != null && marker.kind != MarkerKind.ACTIVE_ROUTE_STOP) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x1E0284C7))
+                        .border(1.dp, Color(0xFF0284C7), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onAddToRoute)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = AppStrings.pick(appLang, "+Route", "+مسار"),
+                        color = Color(0xFF0284C7),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -1028,9 +1062,9 @@ fun TappedMarkerInfoCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = AppStrings.pick(appLang, "Open in Maps", "فتح في الخرائط"),
+                    text = AppStrings.pick(appLang, "Maps", "الخرائط"),
                     color = accent,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1041,13 +1075,13 @@ fun TappedMarkerInfoCard(
                     .background(if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft)
                     .border(1.dp, border, RoundedCornerShape(12.dp))
                     .clickable(onClick = onShareQr)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "QR",
                     color = ink,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.ExtraBold
                 )

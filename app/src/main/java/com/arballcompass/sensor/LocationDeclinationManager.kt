@@ -26,6 +26,8 @@ class LocationDeclinationManager(context: Context) : LocationListener {
     val locationInfo: StateFlow<LocationInfo> = _locationInfo.asStateFlow()
 
     private var isTracking = false
+    private var lastLocation: Location? = null
+    private var smoothedSpeedMps: Float = 0f
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -46,7 +48,7 @@ class LocationDeclinationManager(context: Context) : LocationListener {
         }
 
         // Request live updates from GPS and Network providers if available
-        requestProviderUpdates(LocationManager.GPS_PROVIDER, 2000L, 1f)
+        requestProviderUpdates(LocationManager.GPS_PROVIDER, 1500L, 1f)
         requestProviderUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 10f)
     }
 
@@ -80,13 +82,36 @@ class LocationDeclinationManager(context: Context) : LocationListener {
 
     override fun onProviderEnabled(provider: String) {
         if (isTracking) {
-            requestProviderUpdates(provider, 2000L, 1f)
+            requestProviderUpdates(provider, 1500L, 1f)
         }
     }
 
     override fun onProviderDisabled(provider: String) = Unit
 
     private fun updateFromLocation(location: Location) {
+        val rawSpeed = when {
+            location.hasSpeed() && location.speed >= 0f -> location.speed
+            lastLocation != null -> {
+                val prev = lastLocation!!
+                val dtSec = (location.time - prev.time) / 1000f
+                if (dtSec in 0.5f..30f) {
+                    (prev.distanceTo(location) / dtSec).coerceIn(0f, 120f)
+                } else {
+                    0f
+                }
+            }
+            else -> 0f
+        }
+        // Filter GPS stationary jitter (< 0.35 m/s ≈ 1.2 km/h)
+        val cleanSpeed = if (rawSpeed < 0.35f) 0f else rawSpeed
+        smoothedSpeedMps = if (cleanSpeed == 0f) {
+            smoothedSpeedMps * 0.4f
+        } else {
+            smoothedSpeedMps * 0.45f + cleanSpeed * 0.55f
+        }
+        if (smoothedSpeedMps < 0.25f) smoothedSpeedMps = 0f
+        lastLocation = location
+
         val geoField = GeomagneticField(
             location.latitude.toFloat(),
             location.longitude.toFloat(),
@@ -99,6 +124,7 @@ class LocationDeclinationManager(context: Context) : LocationListener {
             altitudeMeters = location.altitude,
             horizontalAccuracyMeters = location.accuracy,
             declinationDegrees = geoField.declination,
+            speedMps = smoothedSpeedMps,
             hasFix = true,
             provider = location.provider ?: "GPS"
         )

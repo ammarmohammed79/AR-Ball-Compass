@@ -179,12 +179,32 @@ object GeoMath {
         observerAltitudeMeters: Double = 0.0,
         truePeakElevation: Boolean = true,
         backtrackStart: BacktrackPoint? = null,
+        hiddenWaypointCategories: Set<com.arballcompass.model.WaypointCategory> = emptySet(),
+        activeRouteStop: com.arballcompass.model.RouteStop? = null,
         distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
         cityNameLanguage: CityNameLanguage = CityNameLanguage.ENGLISH,
         zoomRatio: Float = 1f
     ): List<ResolvedCityMarker> {
         val trackedKeys = trackedCities.map { it.name.lowercase(Locale.US) }.toSet()
         val priorityTargets = mutableListOf<ResolvedCityMarker>()
+
+        if (activeRouteStop != null) {
+            priorityTargets.add(
+                ResolvedCityMarker(
+                    city = CityLocation(
+                        name = activeRouteStop.name,
+                        country = "Route Stop",
+                        latitude = activeRouteStop.latitude,
+                        longitude = activeRouteStop.longitude,
+                        arabicName = activeRouteStop.arabicName
+                    ),
+                    trueBearingDeg = initialBearingDeg(userLat, userLon, activeRouteStop.latitude, activeRouteStop.longitude),
+                    distanceKm = distanceKm(userLat, userLon, activeRouteStop.latitude, activeRouteStop.longitude),
+                    isTrackedTarget = true,
+                    kind = MarkerKind.ACTIVE_ROUTE_STOP
+                )
+            )
+        }
 
         if (qiblaModeEnabled) {
             priorityTargets.add(
@@ -228,18 +248,20 @@ object GeoMath {
         }
 
         for (wp in customWaypoints) {
+            if (wp.category in hiddenWaypointCategories) continue
             priorityTargets.add(
                 ResolvedCityMarker(
                     city = CityLocation(
                         name = wp.name,
-                        country = "Waypoint",
+                        country = wp.category.displayName,
                         latitude = wp.latitude,
                         longitude = wp.longitude
                     ),
                     trueBearingDeg = initialBearingDeg(userLat, userLon, wp.latitude, wp.longitude),
                     distanceKm = distanceKm(userLat, userLon, wp.latitude, wp.longitude),
                     isTrackedTarget = true,
-                    kind = MarkerKind.CUSTOM_WAYPOINT
+                    kind = MarkerKind.CUSTOM_WAYPOINT,
+                    waypointCategory = wp.category
                 )
             )
         }

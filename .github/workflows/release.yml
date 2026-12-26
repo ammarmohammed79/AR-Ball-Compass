@@ -105,14 +105,14 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.4.0
-          - **Increase Contrast Mode (Quick Dock & Settings)**: One-tap **Contrast** button right in the bottom Quick Dock boosts visibility of **all** 3D sphere lines, horizon rings, tracked red sight-lines, opaque bold city/landmark pills, and crisp extra-bold HUD fonts in bright sunlight.
-          - **Sun / Moon Optical True-North Alignment (#1)**: Aim the center reticle at the real Sun or Moon in the camera and tap **Align Now** to automatically compute astronomical heading & pitch offsets in high magnetic interference areas.
-          - **Global Online Place Search (#5)**: Search any village, district, street, or address worldwide via OpenStreetMap right inside Settings, and instantly **Track Red Line** or **Save Pin Offline**.
-          - **Aviation HUD Top Compass Tape & 4 Reticle Styles (#7)**: Optional scrolling top linear heading tape with target & course bugs, plus 4 selectable center aiming reticles (\`Classic\`, \`Crosshair\`, \`Target Ring\`, \`Minimal Dot\`).
-          - **Course Lock & \`±10°\` AR Drift Corridor (#8)**: Lock your course heading from the Quick Dock to project a 3D \`±10°\` guide corridor in AR with visual & haptic drift alerts when veering off course.
-          - **Pro Geo-Stamp on AR Photos (#9)**: Optional engineering-grade footer stamp on captured AR photos featuring a miniature compass rose, heading, altitude, coordinates, magnetic declination, date/time, and active target.
-          - **Instant QR Location & Target Share (#10)**: Generate a scannable QR code (\`geo:\` URI or Google Maps link) or formatted share card for your current location or any tapped/tracked city, landmark, airport, peak, or waypoint.
+          ### Highlights in v1.5.0
+          - **Built-in Live QR Target Scanner (#2)**: Scan any AR Ball Compass or Maps QR code right inside the app camera — instantly adds the target and projects a straight red AR line with zero external scanner apps required.
+          - **AR Freeze-Frame Hold (#3)**: One-tap **Freeze** button in the Quick Dock pauses both the live camera feed and 3D compass sphere in place so you can lower your hand, read angles comfortably, and still tap any frozen 3D city/landmark pill!
+          - **Speedometer & Live ETA (#4)**: Live GPS speed (\`km/h\`, \`mph\`, or \`kn\`) and real-time estimated arrival time (\`ETA\`) toward your active route stop or primary tracked destination.
+          - **Multi-Stop Route Sequence with Auto-Advance (#5)**: Build an ordered multi-stop route, project a live AR line to the active stop with leg & total remaining distance, and automatically advance to the next stop with an arrival chime when entering your chosen arrival radius (\`25m–250m\`).
+          - **Interactive OpenStreetMap Map Picker (#7)**: Drag, zoom, view your live GPS + rotating Camera FOV cone, see all saved waypoints & routes on the map, and tap anywhere to drop a pin to **Track Red Line**, **Save Pin**, or **Add to Route**.
+          - **Colored Waypoint Categories & Floating Quick Search (#8)**: Organize saved waypoints into 6 color-coded groups (\`General\`, \`Work\`, \`Travel\`, \`Family\`, \`Emergency\`, \`Favorite\`) with visibility toggles, plus a one-tap **Search** button in the Quick Dock for instant offline & online lookup without opening Settings.
+          - **Audio / Sonar Bearing Guidance & Bilingual Voice Readout (#9)**: Proximity radar sonar pips that speed up as you align with your target, plus optional English & Arabic voice bearing/distance readouts.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

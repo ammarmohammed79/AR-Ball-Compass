@@ -116,6 +116,8 @@ fun SettingsSheet(
     onSettingsChanged: (CompassSettings) -> Unit,
     onOpenSaveWaypoint: () -> Unit,
     onOpenSunMoonAlignment: () -> Unit,
+    onOpenRoutePlanner: () -> Unit = {},
+    onOpenMapPicker: () -> Unit = {},
     onExportGpx: () -> Unit,
     onImportGpxKml: () -> Unit,
     onDismiss: () -> Unit
@@ -250,7 +252,7 @@ fun SettingsSheet(
             ) {
                 Column {
                     Text(
-                        text = AppStrings.pick(appLang, "Compass Settings • v1.4.0", "إعدادات البوصلة • v1.4.0"),
+                        text = AppStrings.pick(appLang, "Compass Settings • v1.5.0", "إعدادات البوصلة • v1.5.0"),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
@@ -913,6 +915,52 @@ fun SettingsSheet(
                     onSettingsChanged(settings.copy(reticleStyle = ReticleStyle.entries[idx]))
                 }
             )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Speedometer & Live ETA", "عداد السرعة ووقت الوصول المتوقع"),
+                subtitle = AppStrings.pick(appLang, "Show live GPS speed and estimated arrival time to active target", "عرض سرعتك الحالية والوقت المتوقع للوصول نحو الهدف"),
+                checked = settings.showSpeedAndEta,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showSpeedAndEta = it)) }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(appLang, "Audio & Sonar Bearing Guidance", "التوجيه الصوتي ونبضات الرادار"),
+                options = com.arballcompass.model.AudioGuidanceMode.entries.map {
+                    if (appLang == AppLanguage.ARABIC) it.arabicName else it.shortLabel
+                },
+                selectedIndex = com.arballcompass.model.AudioGuidanceMode.entries.indexOf(settings.audioGuidanceMode),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(
+                        settings.copy(audioGuidanceMode = com.arballcompass.model.AudioGuidanceMode.entries[idx])
+                    )
+                }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onDismiss(); onOpenRoutePlanner() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(AppStrings.pick(appLang, "Multi-Stop Route", "مسار متعدد المحطات"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { onDismiss(); onOpenMapPicker() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(AppStrings.pick(appLang, "Map Picker", "الخريطة التفاعلية"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
 
             SettingsToggleRow(
                 title = AppStrings.pick(appLang, "Pro Geo-Stamp on AR Photos", "ختم جغرافي احترافي على الصور"),
