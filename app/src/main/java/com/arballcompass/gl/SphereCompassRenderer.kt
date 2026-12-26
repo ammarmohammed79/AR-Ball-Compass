@@ -33,7 +33,15 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
     private lateinit var geometry: SphereGeometryBuilder.GeometryBuffers
     private lateinit var labels: LabelAtlasGenerator.LabelMeshes
+    private val cameraBackground = CameraBackgroundGlLayer()
     private val cityLayer = CityOverlayGlLayer()
+
+    private val surfaceGenerationCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
+    @Volatile
+    var onGlSurfaceReady: ((Int) -> Unit)? = null
+
+    fun currentSurfaceGeneration(): Int = surfaceGenerationCounter.get()
 
     private val projectionMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
@@ -95,6 +103,17 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         cityLayer.updateMarkers(markers, distanceUnit)
     }
 
+    fun attachCameraSurfaceRequest(
+        request: androidx.camera.core.SurfaceRequest,
+        callbackExecutor: java.util.concurrent.Executor
+    ) {
+        cameraBackground.attachSurfaceRequest(request, callbackExecutor)
+    }
+
+    fun releaseCameraSurface() {
+        cameraBackground.releaseSurfaceTexture()
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -116,9 +135,12 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         labelTextureHandle = GLES30.glGetUniformLocation(labelProgram, "uTexture")
         labelAlphaHandle = GLES30.glGetUniformLocation(labelProgram, "uAlpha")
 
+        cameraBackground.initGl()
         geometry = SphereGeometryBuilder.build()
         labels = LabelAtlasGenerator.createLabelMeshes()
         cityLayer.initGl()
+        val gen = surfaceGenerationCounter.incrementAndGet()
+        onGlSurfaceReady?.invoke(gen)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -152,13 +174,17 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             updateProjectionMatrix(targetFov)
         }
 
-        // Transparent clear over live CameraX feed; clean Light / White backdrop when camera is off
         if (liveCamera) {
-            GLES30.glClearColor(0f, 0f, 0f, 0f)
+            GLES30.glClearColor(0.04f, 0.06f, 0.10f, 1.0f)
         } else {
             GLES30.glClearColor(0.965f, 0.976f, 0.992f, 1.0f)
         }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
+        // --- PASS 0: Live Rear Camera Feed inside OpenGL ES 3.0 ---
+        if (liveCamera) {
+            cameraBackground.draw(viewportWidth, viewportHeight)
+        }
 
         synchronized(matrixLock) {
             System.arraycopy(latestViewMatrix, 0, viewMatrix, 0, 16)

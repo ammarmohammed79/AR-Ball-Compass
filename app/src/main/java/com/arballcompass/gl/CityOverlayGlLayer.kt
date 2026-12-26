@@ -47,7 +47,7 @@ class CityOverlayGlLayer {
         GLES30.glGenTextures(1, ids, 0)
         textureId = ids[0]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
@@ -104,11 +104,11 @@ class CityOverlayGlLayer {
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 31f
+            textSize = 27f
         }
         val distPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            textSize = 27f
+            textSize = 24f
         }
 
         markers.forEachIndexed { index, marker ->
@@ -121,8 +121,8 @@ class CityOverlayGlLayer {
             val row = index / GRID_COLS
             val left = col * CELL_W.toFloat()
             val top = row * CELL_H.toFloat()
-            val rect = RectF(left + 10f, top + 10f, left + CELL_W - 10f, top + CELL_H - 10f)
-            val cornerR = (CELL_H - 20f) * 0.48f
+            val rect = RectF(left + 8f, top + 6f, left + CELL_W - 8f, top + CELL_H - 6f)
+            val cornerR = (CELL_H - 12f) * 0.48f
 
             if (marker.isTrackedTarget) {
                 // Tracked target city: vibrant coral-red accent on crisp white pill
@@ -241,7 +241,6 @@ class CityOverlayGlLayer {
         // Upload updated dynamic city texture atlas
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
-        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         bitmap.recycle()
 
@@ -360,9 +359,9 @@ class CityOverlayGlLayer {
         const val ATLAS_W = 1024
         const val ATLAS_H = 2048
         const val GRID_COLS = 2
-        const val GRID_ROWS = 24
-        const val MAX_SLOTS = GRID_COLS * GRID_ROWS // 48 concurrent cities
+        const val GRID_ROWS = 32
+        const val MAX_SLOTS = GRID_COLS * GRID_ROWS // 64 concurrent cities
         const val CELL_W = ATLAS_W / GRID_COLS      // 512 px
-        const val CELL_H = ATLAS_H / GRID_ROWS      // 85 px
+        const val CELL_H = ATLAS_H / GRID_ROWS      // 64 px (exact power of 2)
     }
 }

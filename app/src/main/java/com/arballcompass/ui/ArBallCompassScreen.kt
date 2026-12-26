@@ -196,6 +196,23 @@ fun ArBallCompassScreen() {
     }
 
     val glView = remember { SphereCompassGLView(context, sphereRenderer) }
+    var glSurfaceGeneration by remember { mutableStateOf(sphereRenderer.currentSurfaceGeneration()) }
+
+    // Notify Compose on the main thread whenever the EGL surface is created or recreated
+    DisposableEffect(sphereRenderer, glView) {
+        sphereRenderer.onGlSurfaceReady = { gen ->
+            glView.post {
+                glSurfaceGeneration = gen
+            }
+        }
+        val current = sphereRenderer.currentSurfaceGeneration()
+        if (current > glSurfaceGeneration) {
+            glSurfaceGeneration = current
+        }
+        onDispose {
+            sphereRenderer.onGlSurfaceReady = null
+        }
+    }
 
     // Manage GLSurfaceView pause/resume safely with Activity lifecycle
     DisposableEffect(lifecycleOwner, glView) {
@@ -211,6 +228,15 @@ fun ArBallCompassScreen() {
             lifecycleOwner.lifecycle.removeObserver(observer)
             glView.onPause()
         }
+    }
+
+    // Bind live rear CameraX stream directly into OpenGL ES SurfaceTexture when active
+    if (isLiveCameraActive) {
+        CameraPreviewLayer(
+            glView = glView,
+            surfaceGeneration = glSurfaceGeneration,
+            onVerticalFovDetected = { fov -> detectedCameraFovDeg = fov }
+        )
     }
 
     // Compute live UI telemetry state
@@ -243,15 +269,7 @@ fun ArBallCompassScreen() {
                 .fillMaxSize()
                 .background(Color(0xFFF8FAFC))
         ) {
-            // Layer 1: Live AR CameraX Feed (shows the real horizon behind the 3D sphere)
-            if (isLiveCameraActive) {
-                CameraPreviewLayer(
-                    onVerticalFovDetected = { fov -> detectedCameraFovDeg = fov },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            // Layer 2: Transparent OpenGL ES 3.0 3D Interior Compass Sphere
+            // Single unified OpenGL ES 3.0 view rendering BOTH live CameraX feed & 3D Compass Sphere
             AndroidView(
                 factory = { glView },
                 modifier = Modifier.fillMaxSize()
