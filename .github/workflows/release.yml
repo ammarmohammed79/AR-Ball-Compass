@@ -106,12 +106,16 @@ jobs:
           Augmented Reality 3D Spherical Compass for Android.
 
           ### Highlights
-          - **Inside-the-Sphere 3D AR Compass**: Transparent OpenGL ES 3.0 sphere rendered around you over the live rear camera horizon.
-          - **Sensor-Driven 360° Motion**: Hardware rotation vector + Quaternion SLERP smoothing (full 360° azimuth, Zenith +90°, Nadir -90°).
-          - **True North & Magnetic North**: GPS-powered local magnetic declination via Android \`GeomagneticField\`, with smooth sphere transition and secondary \`MN\`/\`TN\` pole indicator.
-          - **Horizon Cities by Custom Range**: Displays surrounding cities along the real horizon with geodesic distance (configurable \`50 km – 5,000 km\`, default \`600 km\`), built-in 180+ offline city database, and anti-overlap elevation staggering.
-          - **Target City Sight Lines**: Enter one or more cities in Settings (offline autocomplete + Android Geocoder worldwide fallback) to project a straight 3D line extending from you to each city on the horizon with live distance.
-          - **Light / White Material 3 Design**: Backgroundless top-left & top-right telemetry (including Altitude) and Material You M15 app icon.
+          - **Unified CameraX + OpenGL ES 3.0 AR Engine**: Live rear camera stream rendered directly into OpenGL ES (\`GL_TEXTURE_EXTERNAL_OES\`) behind the 3D sphere for rock-solid horizon alignment on all Android devices.
+          - **Sun & Moon AR Path**: Real-time 3D diurnal solar arc (sunrise to sunset) + live Sun altitude and Moon phase illumination inside the compass sphere.
+          - **Qibla AR Mode**: One-tap emerald straight 3D sight-line toward the Kaaba with live distance and haptic lock-on.
+          - **Custom Saved Waypoints**: Save your current GPS spot (Parked Car, Camp, Meeting Point) or custom coordinates with a straight 3D return sight-line.
+          - **Horizon Cities & Mountain Peaks**: 230+ offline regional & global cities + famous mountain summits with elevations within your configurable range (\`50 km – 5,000 km\`).
+          - **Target City Sight Lines**: Add one or more cities/peaks (offline autocomplete + Android Geocoder worldwide) to project straight 3D lines from you to each destination.
+          - **Off-Screen Target Arrows & Mini 360° Polar Radar**: Left/right edge directional arrows and a live rotating radar showing your FOV cone and all markers.
+          - **AR Photo Snapshot**: Capture the live camera + 3D sphere with stamped telemetry directly to your Gallery.
+          - **Clinometer, EMF (µT) Alert & Haptic Lock-On**: Live slope angle/grade/height estimator, magnetic field interference warning, and tactile click on target lock.
+          - **Light / White & Night-Vision Red Modes**: Clean Material 3 Light theme with uniform backgroundless top telemetry + low-glare Night-Vision Red mode.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

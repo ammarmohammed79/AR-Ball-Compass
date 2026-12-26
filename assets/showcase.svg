@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EBF5FF"/>
+      <stop offset="55%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F0FDF4"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="55%" stop-color="#7DD3FC"/>
+      <stop offset="72%" stop-color="#D9E8F5"/>
+      <stop offset="100%" stop-color="#586958"/>
+    </linearGradient>
+    <clipPath id="phoneClip">
+      <rect x="64" y="28" width="212" height="364" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <rect width="960" height="420" rx="24" fill="url(#bg)" stroke="#E2E8F0" stroke-width="2"/>
+
+  <!-- Phone Mockup Showing Live AR Sphere, Sun Arc, Cities, Qibla Sight-Line & Mini Radar -->
+  <rect x="58" y="22" width="224" height="376" rx="34" fill="#0F172A"/>
+  <g clip-path="url(#phoneClip)">
+    <rect x="64" y="28" width="212" height="364" fill="url(#sky)"/>
+    <!-- Horizon mountains -->
+    <path d="M64 260 Q110 232 155 250 T230 238 L276 254 L276 392 L64 392 Z" fill="#475D6C" opacity="0.55"/>
+    <!-- 3D Sphere Wireframe -->
+    <ellipse cx="170" cy="242" rx="135" ry="26" fill="none" stroke="#FFFFFF" stroke-width="2.2" opacity="0.92"/>
+    <ellipse cx="170" cy="180" rx="125" ry="20" fill="none" stroke="#FFFFFF" stroke-width="1" opacity="0.45"/>
+    <path d="M170 40 L170 380" stroke="#DC2626" stroke-width="2.2" opacity="0.9"/>
+    <!-- Golden Diurnal Sun Path Arc -->
+    <path d="M72 232 Q170 112 268 232" fill="none" stroke="#F59E0B" stroke-width="2.6" stroke-dasharray="5 3"/>
+    <circle cx="212" cy="158" r="10" fill="#F59E0B" stroke="#FFFBEB" stroke-width="2.5"/>
+    <!-- Emerald Qibla Straight 3D Sight-Line -->
+    <line x1="170" y1="388" x2="128" y2="242" stroke="#10B981" stroke-width="4" opacity="0.85"/>
+    <!-- Coral Target City Straight 3D Sight-Line -->
+    <line x1="170" y1="388" x2="215" y2="242" stroke="#F43F5E" stroke-width="3.5" opacity="0.9"/>
+    <!-- Badges -->
+    <rect x="155" y="229" width="30" height="18" rx="9" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.2"/>
+    <text x="170" y="242" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="800" font-size="11">N</text>
+    <rect x="88" y="206" width="80" height="17" rx="8.5" fill="#ECFDF5" stroke="#059669" stroke-width="1.2"/>
+    <text x="128" y="218" text-anchor="middle" fill="#064E3B" font-family="sans-serif" font-weight="700" font-size="9">QIBLA • 1,395km</text>
+    <rect x="178" y="206" width="76" height="17" rx="8.5" fill="#FFFFFF" stroke="#E11D48" stroke-width="1.2"/>
+    <text x="216" y="218" text-anchor="middle" fill="#0F172A" font-family="sans-serif" font-weight="700" font-size="9">● Erbil • 321km</text>
+    <!-- Top-Left & Top-Right Backgroundless HUD -->
+    <text x="76" y="54" fill="#FFFFFF" font-family="sans-serif" font-weight="700" font-size="8">AR BALL COMPASS</text>
+    <text x="76" y="74" fill="#FFFFFF" font-family="monospace" font-weight="800" font-size="20">004° N</text>
+    <text x="76" y="86" fill="#4ADE80" font-family="sans-serif" font-weight="800" font-size="8">TRUE NORTH</text>
+    <text x="76" y="97" fill="#F1F5F9" font-family="monospace" font-size="8">SENSOR: HIGH • 46 µT</text>
+    <text x="264" y="54" text-anchor="end" fill="#FFFFFF" font-family="monospace" font-weight="700" font-size="8">EL +4° • ROLL 0°</text>
+    <text x="264" y="66" text-anchor="end" fill="#FFFFFF" font-family="monospace" font-weight="700" font-size="8">ALT 34 m</text>
+    <text x="264" y="78" text-anchor="end" fill="#F1F5F9" font-family="monospace" font-size="8">33.315° N</text>
+    <text x="264" y="90" text-anchor="end" fill="#7DD3FC" font-family="monospace" font-size="8">DECL +4.8° (E)</text>
+    <!-- Mini 360 Polar Radar -->
+    <circle cx="94" cy="326" r="21" fill="#FFFFFF" opacity="0.92" stroke="#CBD5E1"/>
+    <circle cx="94" cy="309" r="2.5" fill="#DC2626"/>
+    <circle cx="84" cy="322" r="2.5" fill="#059669"/>
+    <circle cx="104" cy="318" r="2.5" fill="#E11D48"/>
+    <!-- Light Bottom Controls -->
+    <rect x="74" y="356" width="56" height="22" rx="9" fill="#FFFFFF" opacity="0.94"/>
+    <rect x="138" y="356" width="60" height="22" rx="9" fill="#FFFFFF" opacity="0.94"/>
+    <rect x="206" y="356" width="58" height="22" rx="9" fill="#FFFFFF" opacity="0.94"/>
+    <text x="102" y="370" text-anchor="middle" fill="#0284C7" font-family="sans-serif" font-weight="700" font-size="8">AR Camera</text>
+    <text x="168" y="370" text-anchor="middle" fill="#0F172A" font-family="sans-serif" font-weight="700" font-size="8">Calibrate</text>
+    <text x="235" y="370" text-anchor="middle" fill="#0F172A" font-family="sans-serif" font-weight="700" font-size="8">Settings</text>
+  </g>
+
+  <!-- Feature Summary Panel on Right -->
+  <text x="330" y="72" fill="#0284C7" font-family="sans-serif" font-weight="800" font-size="14" letter-spacing="1.5">OPEN-SOURCE ANDROID AR NAVIGATION • v1.1.0</text>
+  <text x="330" y="112" fill="#0F172A" font-family="sans-serif" font-weight="800" font-size="34">AR Ball Compass</text>
+  <text x="330" y="140" fill="#475569" font-family="sans-serif" font-size="15">Step inside a real-time 3D spherical compass over your live camera horizon.</text>
+
+  <!-- Feature Pills Grid -->
+  <g font-family="sans-serif" font-size="13" font-weight="600">
+    <rect x="330" y="168" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="348" y="195" fill="#0F172A">🌐 Live CameraX + OpenGL ES 3.0 Sphere</text>
+
+    <rect x="632" y="168" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="650" y="195" fill="#0F172A">🧭 True North &amp; Magnetic Declination</text>
+
+    <rect x="330" y="224" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="348" y="251" fill="#0F172A">🏙️ Horizon Cities &amp; Mountain Peaks</text>
+
+    <rect x="632" y="224" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="650" y="251" fill="#0F172A">🎯 Straight 3D Sight-Lines &amp; Qibla AR</text>
+
+    <rect x="330" y="280" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="348" y="307" fill="#0F172A">☀️ Sun &amp; Moon AR Path + Mini 360° Radar</text>
+
+    <rect x="632" y="280" width="286" height="44" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="650" y="307" fill="#0F172A">📸 AR Photo Snap, Pins, Clinometer &amp; EMF</text>
+  </g>
+
+  <text x="330" y="366" fill="#64748B" font-family="monospace" font-size="13">Light/White &amp; Night-Vision Red • Haptic Lock-On • 100% Offline Core • MIT License</text>
+</svg>

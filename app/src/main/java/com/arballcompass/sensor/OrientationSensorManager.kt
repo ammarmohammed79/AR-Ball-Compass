@@ -32,6 +32,7 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
 
     private var smoothedQuaternion: OrientationMath.Quaternion? = null
     private var currentAccuracy: SensorAccuracy = SensorAccuracy.MEDIUM
+    private var smoothedMagneticFieldUt: Float = 0f
 
     // Fallback buffers for accelerometer + magnetometer devices
     private val accelValues = FloatArray(3)
@@ -56,7 +57,7 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
                 rotationVectorSensor,
                 SensorManager.SENSOR_DELAY_GAME
             )
-            // Also monitor magnetometer accuracy directly if present so calibration warnings stay accurate
+            // Monitor magnetometer directly for both accuracy status & live EMF (µT) interference alert
             magnetometerSensor?.let {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
             }
@@ -75,6 +76,24 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            val mx = event.values[0]
+            val my = event.values[1]
+            val mz = event.values[2]
+            val rawUt = kotlin.math.sqrt(mx * mx + my * my + mz * mz)
+            smoothedMagneticFieldUt = if (smoothedMagneticFieldUt == 0f) {
+                rawUt
+            } else {
+                smoothedMagneticFieldUt + (rawUt - smoothedMagneticFieldUt) * 0.2f
+            }
+            if (useRotationVector) {
+                _orientation.value = _orientation.value.copy(
+                    magneticFieldMicroTesla = smoothedMagneticFieldUt
+                )
+                return
+            }
+        }
+
         val rawQuat: OrientationMath.Quaternion = when (event.sensor.type) {
             Sensor.TYPE_ROTATION_VECTOR -> {
                 OrientationMath.quaternionFromRotationVector(event.values)
@@ -90,7 +109,6 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
                 OrientationMath.quaternionFromRowMajorMatrix(fallbackMatrix)
             }
             Sensor.TYPE_MAGNETIC_FIELD -> {
-                if (useRotationVector) return
                 System.arraycopy(event.values, 0, magValues, 0, 3)
                 hasMag = true
                 if (!hasAccel) return
@@ -115,6 +133,7 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
             magneticAzimuthDeg = angles.magneticAzimuthDeg,
             pitchDeg = angles.pitchDeg,
             rollDeg = angles.rollDeg,
+            magneticFieldMicroTesla = smoothedMagneticFieldUt,
             accuracy = currentAccuracy,
             rotationMatrixRowMajor = rowMajorMatrix
         )

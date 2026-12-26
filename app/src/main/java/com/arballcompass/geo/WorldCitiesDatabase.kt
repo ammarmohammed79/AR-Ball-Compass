@@ -41,6 +41,27 @@ object WorldCitiesDatabase {
         CityLocation("Qaim", "Iraq", 34.3908, 41.0725),
         CityLocation("Haditha", "Iraq", 34.1397, 42.3781),
         CityLocation("Fao", "Iraq", 29.9742, 48.4731),
+        CityLocation("Kufa", "Iraq", 32.0297, 44.4006),
+        CityLocation("Zubayr", "Iraq", 30.3921, 47.7018),
+        CityLocation("Shatrah", "Iraq", 31.4091, 46.1728),
+        CityLocation("Suq al-Shuyukh", "Iraq", 30.8920, 46.4633),
+        CityLocation("Afak", "Iraq", 32.0643, 45.2474),
+        CityLocation("Balad", "Iraq", 34.0149, 44.1457),
+        CityLocation("Tuz Khurmatu", "Iraq", 34.8881, 44.6326),
+        CityLocation("Kalar", "Iraq", 34.6289, 45.3219),
+        CityLocation("Ranya", "Iraq", 36.2551, 44.8824),
+        CityLocation("Soran", "Iraq", 36.6532, 44.5441),
+        CityLocation("Akre", "Iraq", 36.7414, 43.8933),
+        CityLocation("Amedi", "Iraq", 37.0925, 43.4877),
+        CityLocation("Shaqlawa", "Iraq", 36.4044, 44.3256),
+        CityLocation("Hit", "Iraq", 33.6366, 42.8277),
+        CityLocation("Anah", "Iraq", 34.3686, 41.9819),
+        CityLocation("Khanaqin", "Iraq", 34.3482, 45.3907),
+        CityLocation("Badra", "Iraq", 33.1167, 45.9333),
+        CityLocation("Tal Afar", "Iraq", 36.3791, 42.4481),
+        CityLocation("Chamchamal", "Iraq", 35.5336, 44.8343),
+        CityLocation("Koya", "Iraq", 36.0829, 44.6287),
+        CityLocation("Umm Qasr", "Iraq", 30.0362, 47.9195),
 
         // Middle East & Arabian Peninsula
         CityLocation("Kuwait City", "Kuwait", 29.3759, 47.9774),
@@ -220,6 +241,38 @@ object WorldCitiesDatabase {
         CityLocation("Lima", "Peru", -12.0464, -77.0428)
     )
 
+    val famousPeaks: List<CityLocation> = listOf(
+        // Iraq & Zagros / Regional Peaks
+        CityLocation("Cheekha Dar", "Iraq", 36.7764, 44.9189, elevationMeters = 3611, isPeak = true),
+        CityLocation("Mt. Halgurd", "Iraq", 36.7317, 44.8639, elevationMeters = 3607, isPeak = true),
+        CityLocation("Mt. Korek", "Iraq", 36.5881, 44.4606, elevationMeters = 2127, isPeak = true),
+        CityLocation("Mt. Piramagrun", "Iraq", 35.7647, 45.2392, elevationMeters = 2611, isPeak = true),
+        CityLocation("Mt. Sinjar", "Iraq", 36.3736, 41.8711, elevationMeters = 1463, isPeak = true),
+        CityLocation("Mt. Safeen", "Iraq", 36.3700, 44.3650, elevationMeters = 1975, isPeak = true),
+        CityLocation("Mt. Damavand", "Iran", 35.9519, 52.1094, elevationMeters = 5609, isPeak = true),
+        CityLocation("Mt. Sabalan", "Iran", 38.2667, 47.8367, elevationMeters = 4811, isPeak = true),
+        CityLocation("Mt. Dena", "Iran", 30.9497, 51.4369, elevationMeters = 4409, isPeak = true),
+        CityLocation("Mt. Ararat", "Turkey", 39.7024, 44.2991, elevationMeters = 5137, isPeak = true),
+        CityLocation("Mt. Cilo", "Turkey", 37.4864, 44.0053, elevationMeters = 4135, isPeak = true),
+        CityLocation("Mt. Suphan", "Turkey", 38.9317, 42.8342, elevationMeters = 4058, isPeak = true),
+        CityLocation("Mt. Hermon", "Levant", 33.4162, 35.8570, elevationMeters = 2814, isPeak = true),
+        CityLocation("Qurnat as-Sawda", "Lebanon", 34.3003, 36.1144, elevationMeters = 3088, isPeak = true),
+        CityLocation("Jabal Umm ad Dami", "Jordan", 29.3083, 35.4292, elevationMeters = 1854, isPeak = true),
+        CityLocation("Mt. Sinai", "Egypt", 28.5392, 33.9750, elevationMeters = 2285, isPeak = true),
+        CityLocation("Jabal al-Lawz", "Saudi Arabia", 28.6542, 35.3053, elevationMeters = 2580, isPeak = true),
+        CityLocation("Jabal Sawda", "Saudi Arabia", 18.2669, 42.3694, elevationMeters = 3015, isPeak = true),
+        CityLocation("Jebel Shams", "Oman", 23.2375, 57.2639, elevationMeters = 3009, isPeak = true),
+        CityLocation("Jebel Jais", "UAE", 25.9539, 56.1842, elevationMeters = 1934, isPeak = true),
+        // Iconic World Summits
+        CityLocation("Mt. Everest", "Nepal", 27.9881, 86.9250, elevationMeters = 8849, isPeak = true),
+        CityLocation("K2", "Pakistan", 35.8808, 76.5155, elevationMeters = 8611, isPeak = true),
+        CityLocation("Mt. Elbrus", "Russia", 43.3499, 42.4453, elevationMeters = 5642, isPeak = true),
+        CityLocation("Mont Blanc", "France/Italy", 45.8326, 6.8652, elevationMeters = 4808, isPeak = true),
+        CityLocation("Mt. Kilimanjaro", "Tanzania", -3.0674, 37.3556, elevationMeters = 5895, isPeak = true),
+        CityLocation("Mt. Fuji", "Japan", 35.3606, 138.7274, elevationMeters = 3776, isPeak = true),
+        CityLocation("Matterhorn", "Switzerland", 45.9766, 7.6586, elevationMeters = 4478, isPeak = true)
+    )
+
     // Common alternate spellings / aliases -> canonical city name
     private val aliases = mapOf(
         "mecca" to "Makkah",
@@ -246,15 +299,18 @@ object WorldCitiesDatabase {
         "dc" to "Washington, D.C."
     )
 
+    private val allSearchablePlaces: List<CityLocation>
+        get() = cities + famousPeaks
+
     /**
-     * Instant offline autocomplete suggestions for Settings city input.
+     * Instant offline autocomplete suggestions for Settings city & peak input.
      */
     fun searchOffline(query: String, limit: Int = 8): List<CityLocation> {
         val q = query.trim().lowercase(Locale.US)
         if (q.isEmpty()) return emptyList()
         val aliasTarget = aliases[q]?.lowercase(Locale.US)
 
-        return cities.filter { city ->
+        return allSearchablePlaces.filter { city ->
             val nameLower = city.name.lowercase(Locale.US)
             val countryLower = city.country.lowercase(Locale.US)
             nameLower.contains(q) ||
@@ -271,7 +327,7 @@ object WorldCitiesDatabase {
     }
 
     /**
-     * Resolves a city name offline first (exact/alias/prefix match), and if not found locally,
+     * Resolves a city or peak name offline first (exact/alias/prefix match), and if not found locally,
      * falls back to Android Geocoder (if available on device) so any city worldwide can be added.
      */
     @Suppress("DEPRECATION")
@@ -280,16 +336,13 @@ object WorldCitiesDatabase {
         if (cleaned.isEmpty()) return null
         val lower = cleaned.lowercase(Locale.US)
 
-        // 1. Check alias exact match
         aliases[lower]?.let { canonical ->
-            cities.firstOrNull { it.name.equals(canonical, ignoreCase = true) }?.let { return it }
+            allSearchablePlaces.firstOrNull { it.name.equals(canonical, ignoreCase = true) }?.let { return it }
         }
 
-        // 2. Check exact match in bundled database
-        cities.firstOrNull { it.name.equals(cleaned, ignoreCase = true) }?.let { return it }
+        allSearchablePlaces.firstOrNull { it.name.equals(cleaned, ignoreCase = true) }?.let { return it }
 
-        // 3. Check prefix match in bundled database
-        cities.firstOrNull { it.name.lowercase(Locale.US).startsWith(lower) }?.let { return it }
+        allSearchablePlaces.firstOrNull { it.name.lowercase(Locale.US).startsWith(lower) }?.let { return it }
 
         // 4. Fallback to Android Geocoder for any smaller town or city worldwide
         return runCatching {

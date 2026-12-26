@@ -15,6 +15,11 @@ enum class AltitudeUnit(val displayName: String, val symbol: String) {
     FEET("Feet", "ft")
 }
 
+enum class UiVisualMode(val displayName: String) {
+    LIGHT_WHITE("Light / White"),
+    NIGHT_VISION_RED("Night Vision")
+}
+
 enum class SphereTheme(
     val displayName: String,
     val primaryRgba: FloatArray,
@@ -27,26 +32,27 @@ enum class SphereTheme(
         primaryRgba = floatArrayOf(0.22f, 0.74f, 0.97f, 0.52f),
         horizonRgba = floatArrayOf(0.49f, 0.85f, 1.0f, 0.92f),
         northRgba = floatArrayOf(1.0f, 0.28f, 0.34f, 0.98f),
-        accentHex = 0xFF38BDF8
+        accentHex = 0xFF0284C7
     ),
     AVIATION_AMBER(
         displayName = "Aviation Amber",
         primaryRgba = floatArrayOf(0.98f, 0.72f, 0.16f, 0.52f),
         horizonRgba = floatArrayOf(1.0f, 0.84f, 0.38f, 0.92f),
         northRgba = floatArrayOf(1.0f, 0.30f, 0.25f, 0.98f),
-        accentHex = 0xFFF59E0B
+        accentHex = 0xFFD97706
     ),
     TACTICAL_EMERALD(
         displayName = "Tactical Emerald",
         primaryRgba = floatArrayOf(0.20f, 0.85f, 0.56f, 0.52f),
         horizonRgba = floatArrayOf(0.42f, 0.96f, 0.70f, 0.92f),
         northRgba = floatArrayOf(1.0f, 0.32f, 0.36f, 0.98f),
-        accentHex = 0xFF34D399
+        accentHex = 0xFF059669
     )
 }
 
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
+    val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
     val arCameraEnabled: Boolean = true,
     val gridOpacity: Float = 0.88f,
     val showElevationRings: Boolean = true,
@@ -60,6 +66,14 @@ data class CompassSettings(
     val distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
     val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
     val showHorizonCities: Boolean = true,
+    val showMountainPeaks: Boolean = true,
     val horizonRangeKm: Float = 600f,
-    val trackedCities: List<CityLocation> = emptyList()
+    val trackedCities: List<CityLocation> = emptyList(),
+    val qiblaModeEnabled: Boolean = false,
+    val showSunMoonPath: Boolean = true,
+    val showMiniRadar: Boolean = true,
+    val showOffScreenArrows: Boolean = true,
+    val hapticLockEnabled: Boolean = true,
+    val showClinometer: Boolean = false,
+    val customWaypoints: List<CustomWaypoint> = emptyList()
 )

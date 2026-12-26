@@ -1,24 +1,36 @@
 package com.arballcompass.gl
 
+import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import androidx.camera.core.SurfaceRequest
+import com.arballcompass.geo.CelestialMath
 import com.arballcompass.model.CompassSettings
+import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.ResolvedCityMarker
 import com.arballcompass.model.SphereTheme
+import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 
 /**
- * OpenGL ES 3.0 Renderer that places the viewer at the center (0, 0, 0) inside a
- * 3D Spherical AR Compass driven strictly by real device orientation sensors.
- *
- * When live CameraX is active, the GL surface clears to 100% transparent so the real
- * horizon from the rear camera is seen directly inside the 3D sphere. When camera is off,
- * it renders a crisp Light / White backdrop.
+ * Unified OpenGL ES 3.0 Renderer combining:
+ * - Pass 0: Live rear CameraX stream via GL_TEXTURE_EXTERNAL_OES (zero Z-order black screen)
+ * - Pass 1: 3D Interior Compass Sphere wireframe (supports Light/White & Night-Vision Red modes)
+ * - Pass 2: 3D Interior Cardinals, Degrees, Elevation & Polar labels
+ * - Pass 3: Diurnal Sun Path arc & Sun/Moon orbs (True North aligned)
+ * - Pass 4: Horizon Cities, Mountain Peaks, Qibla, Waypoints & Target City Sight-Lines (True North aligned)
+ * - On-demand AR framebuffer capture (glReadPixels) for AR Snapshot saving to Gallery
  */
 class SphereCompassRenderer : GLSurfaceView.Renderer {
 
@@ -34,9 +46,11 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private lateinit var geometry: SphereGeometryBuilder.GeometryBuffers
     private lateinit var labels: LabelAtlasGenerator.LabelMeshes
     private val cameraBackground = CameraBackgroundGlLayer()
+    private val celestialLayer = CelestialGlLayer()
     private val cityLayer = CityOverlayGlLayer()
 
-    private val surfaceGenerationCounter = java.util.concurrent.atomic.AtomicInteger(0)
+    private val surfaceGenerationCounter = AtomicInteger(0)
+    private val pendingCaptureCallback = AtomicReference<((Bitmap) -> Unit)?>(null)
 
     @Volatile
     var onGlSurfaceReady: ((Int) -> Unit)? = null
@@ -96,17 +110,19 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         detectedCameraFovDeg = fovDeg
     }
 
-    fun updateCityMarkers(
-        markers: List<com.arballcompass.model.ResolvedCityMarker>,
-        distanceUnit: com.arballcompass.model.DistanceUnit
-    ) {
+    fun updateCityMarkers(markers: List<ResolvedCityMarker>, distanceUnit: DistanceUnit) {
         cityLayer.updateMarkers(markers, distanceUnit)
     }
 
-    fun attachCameraSurfaceRequest(
-        request: androidx.camera.core.SurfaceRequest,
-        callbackExecutor: java.util.concurrent.Executor
-    ) {
+    fun updateCelestial(snapshot: CelestialMath.CelestialSnapshot?) {
+        celestialLayer.updateCelestial(snapshot)
+    }
+
+    fun requestFrameCapture(onCaptured: (Bitmap) -> Unit) {
+        pendingCaptureCallback.set(onCaptured)
+    }
+
+    fun attachCameraSurfaceRequest(request: SurfaceRequest, callbackExecutor: Executor) {
         cameraBackground.attachSurfaceRequest(request, callbackExecutor)
     }
 
@@ -138,6 +154,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         cameraBackground.initGl()
         geometry = SphereGeometryBuilder.build()
         labels = LabelAtlasGenerator.createLabelMeshes()
+        celestialLayer.initGl()
         cityLayer.initGl()
         val gen = surfaceGenerationCounter.incrementAndGet()
         onGlSurfaceReady?.invoke(gen)
@@ -169,15 +186,16 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     override fun onDrawFrame(gl: GL10?) {
         val currentSettings = settings
         val liveCamera = isLiveCameraActive
+        val nightRed = currentSettings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
         val targetFov = resolveEffectiveFov()
         if (abs(targetFov - activeFovDeg) > 0.1f) {
             updateProjectionMatrix(targetFov)
         }
 
-        if (liveCamera) {
-            GLES30.glClearColor(0.04f, 0.06f, 0.10f, 1.0f)
-        } else {
-            GLES30.glClearColor(0.965f, 0.976f, 0.992f, 1.0f)
+        when {
+            nightRed -> GLES30.glClearColor(0.05f, 0.008f, 0.008f, 1.0f)
+            liveCamera -> GLES30.glClearColor(0.04f, 0.06f, 0.10f, 1.0f)
+            else -> GLES30.glClearColor(0.965f, 0.976f, 0.992f, 1.0f)
         }
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
@@ -207,9 +225,9 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
         val opacity = currentSettings.gridOpacity.coerceIn(0.2f, 1.0f)
-        val primaryColor = resolvePrimaryLineColor(currentSettings.sphereTheme, liveCamera)
-        val horizonColor = resolveHorizonLineColor(currentSettings.sphereTheme, liveCamera)
-        val northColor = floatArrayOf(0.92f, 0.18f, 0.22f, 0.98f)
+        val primaryColor = resolvePrimaryLineColor(currentSettings.sphereTheme, liveCamera, nightRed)
+        val horizonColor = resolveHorizonLineColor(currentSettings.sphereTheme, liveCamera, nightRed)
+        val northColor = floatArrayOf(0.96f, 0.18f, 0.22f, 0.98f)
 
         // --- PASS 1: 3D Spherical Wireframe Grid ---
         GLES30.glUseProgram(lineProgram)
@@ -276,20 +294,16 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             abs(declinationDeg) >= 0.3f
 
         if (showSecondary) {
-            val secondaryZRot = if (currentSettings.northMode == NorthMode.TRUE_NORTH) {
-                0f
-            } else {
-                declinationDeg
-            }
+            val secondaryZRot = if (currentSettings.northMode == NorthMode.TRUE_NORTH) 0f else declinationDeg
             Matrix.setIdentityM(secondaryModelMatrix, 0)
             Matrix.rotateM(secondaryModelMatrix, 0, secondaryZRot, 0f, 0f, 1f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, secondaryModelMatrix, 0)
             GLES30.glUniformMatrix4fv(lineMvpHandle, 1, false, mvpMatrix, 0)
 
-            val secondaryColor = if (currentSettings.northMode == NorthMode.TRUE_NORTH) {
-                floatArrayOf(0.85f, 0.47f, 0.02f, 0.96f) // Amber for MN
-            } else {
-                floatArrayOf(0.02f, 0.59f, 0.41f, 0.96f) // Emerald for TN
+            val secondaryColor = when {
+                nightRed -> floatArrayOf(0.95f, 0.25f, 0.20f, 0.96f)
+                currentSettings.northMode == NorthMode.TRUE_NORTH -> floatArrayOf(0.85f, 0.47f, 0.02f, 0.96f)
+                else -> floatArrayOf(0.02f, 0.59f, 0.41f, 0.96f)
             }
             drawLines(
                 buffer = geometry.secondaryNorthMarkerBuffer,
@@ -301,7 +315,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         }
 
-        // --- PASS 2: 3D Interior Textured Labels ---
+        // --- PASS 2: 3D Interior Compass Labels ---
         GLES30.glUseProgram(labelProgram)
         GLES30.glUniformMatrix4fv(labelMvpHandle, 1, false, mvpMatrix, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -331,22 +345,39 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
 
-        // --- PASS 3: Geographic Cities (Horizon Range Cities & Straight Target Sight-Lines) ---
-        // Always anchored to geographic True North (+declinationDeg) so physical cities
-        // stay locked onto the real horizon regardless of True vs Magnetic compass dial mode.
-        cityLayer.syncIfNeeded()
+        // Compute True North MVP for real-world celestial & geographic layers
         val geoZRot = if (hasLocationFix) declinationDeg else 0f
         Matrix.setIdentityM(trueNorthModelMatrix, 0)
         Matrix.rotateM(trueNorthModelMatrix, 0, geoZRot, 0f, 0f, 1f)
         Matrix.multiplyMM(trueNorthMvpMatrix, 0, vpMatrix, 0, trueNorthModelMatrix, 0)
 
+        // --- PASS 3: Sun & Moon Diurnal AR Path ---
+        if (currentSettings.showSunMoonPath && hasLocationFix) {
+            celestialLayer.syncIfNeeded()
+            celestialLayer.draw(
+                lineProgram = lineProgram,
+                lineMvpHandle = lineMvpHandle,
+                lineColorHandle = lineColorHandle,
+                labelProgram = labelProgram,
+                labelMvpHandle = labelMvpHandle,
+                labelTextureHandle = labelTextureHandle,
+                labelAlphaHandle = labelAlphaHandle,
+                trueNorthMvpMatrix = trueNorthMvpMatrix,
+                opacity = opacity,
+                nightVisionRed = nightRed
+            )
+        }
+
+        // --- PASS 4: Geographic Cities, Peaks, Qibla, Waypoints & Target Sight-Lines ---
+        cityLayer.syncIfNeeded()
         cityLayer.drawLines(
             lineProgram = lineProgram,
             mvpHandle = lineMvpHandle,
             colorHandle = lineColorHandle,
             trueNorthMvpMatrix = trueNorthMvpMatrix,
             opacity = opacity,
-            isLiveCamera = liveCamera
+            isLiveCamera = liveCamera,
+            nightVisionRed = nightRed
         )
         cityLayer.drawLabels(
             labelProgram = labelProgram,
@@ -356,9 +387,46 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             trueNorthMvpMatrix = trueNorthMvpMatrix,
             opacity = opacity
         )
+
+        // --- Optional AR Frame Capture for Gallery Snapshot ---
+        val captureCb = pendingCaptureCallback.getAndSet(null)
+        if (captureCb != null && viewportWidth > 0 && viewportHeight > 0) {
+            runCatching { readFramebufferBitmap(viewportWidth, viewportHeight) }
+                .onSuccess { bmp -> captureCb(bmp) }
+        }
     }
 
-    private fun resolvePrimaryLineColor(theme: SphereTheme, liveCamera: Boolean): FloatArray {
+    private fun readFramebufferBitmap(width: Int, height: Int): Bitmap {
+        val buf = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
+        GLES30.glFinish()
+        GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        buf.rewind()
+
+        val rawPixels = IntArray(width * height)
+        buf.asIntBuffer().get(rawPixels)
+
+        // Flip vertically from OpenGL bottom-up to Android top-down and swap ABGR -> ARGB
+        val flipped = IntArray(width * height)
+        for (y in 0 until height) {
+            val srcRow = y * width
+            val dstRow = (height - 1 - y) * width
+            for (x in 0 until width) {
+                val p = rawPixels[srcRow + x]
+                val r = p and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = (p shr 16) and 0xFF
+                flipped[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        return Bitmap.createBitmap(flipped, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun resolvePrimaryLineColor(
+        theme: SphereTheme,
+        liveCamera: Boolean,
+        nightRed: Boolean
+    ): FloatArray {
+        if (nightRed) return floatArrayOf(0.85f, 0.12f, 0.12f, 0.56f)
         return if (liveCamera) {
             theme.primaryRgba
         } else {
@@ -370,7 +438,12 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         }
     }
 
-    private fun resolveHorizonLineColor(theme: SphereTheme, liveCamera: Boolean): FloatArray {
+    private fun resolveHorizonLineColor(
+        theme: SphereTheme,
+        liveCamera: Boolean,
+        nightRed: Boolean
+    ): FloatArray {
+        if (nightRed) return floatArrayOf(0.98f, 0.18f, 0.18f, 0.92f)
         return if (liveCamera) {
             theme.horizonRgba
         } else {

@@ -7,6 +7,12 @@ enum class SensorAccuracy(val label: String) {
     UNRELIABLE("Calibrate")
 }
 
+enum class EmfStatus(val label: String) {
+    NORMAL("Normal"),
+    WEAK("Low EMF"),
+    INTERFERENCE("Interference")
+}
+
 data class LocationInfo(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
@@ -21,6 +27,7 @@ data class OrientationSnapshot(
     val magneticAzimuthDeg: Float = 0f,
     val pitchDeg: Float = 0f,
     val rollDeg: Float = 0f,
+    val magneticFieldMicroTesla: Float = 0f,
     val accuracy: SensorAccuracy = SensorAccuracy.MEDIUM,
     val rotationMatrixRowMajor: FloatArray = floatArrayOf(
         1f, 0f, 0f, 0f,
@@ -35,6 +42,7 @@ data class OrientationSnapshot(
         return magneticAzimuthDeg == other.magneticAzimuthDeg &&
             pitchDeg == other.pitchDeg &&
             rollDeg == other.rollDeg &&
+            magneticFieldMicroTesla == other.magneticFieldMicroTesla &&
             accuracy == other.accuracy &&
             rotationMatrixRowMajor.contentEquals(other.rotationMatrixRowMajor)
     }
@@ -43,22 +51,32 @@ data class OrientationSnapshot(
         var result = magneticAzimuthDeg.hashCode()
         result = 31 * result + pitchDeg.hashCode()
         result = 31 * result + rollDeg.hashCode()
+        result = 31 * result + magneticFieldMicroTesla.hashCode()
         result = 31 * result + accuracy.hashCode()
         result = 31 * result + rotationMatrixRowMajor.contentHashCode()
         return result
     }
 }
 
+data class LockedTargetInfo(
+    val label: String,
+    val kind: MarkerKind
+)
+
 data class CompassUiState(
     val displayAzimuthDeg: Float = 0f,
+    val trueAzimuthDeg: Float = 0f,
     val magneticAzimuthDeg: Float = 0f,
     val pitchDeg: Float = 0f,
     val rollDeg: Float = 0f,
+    val magneticFieldMicroTesla: Float = 0f,
+    val emfStatus: EmfStatus = EmfStatus.NORMAL,
     val cardinalDirection: String = "N",
     val accuracy: SensorAccuracy = SensorAccuracy.MEDIUM,
     val location: LocationInfo = LocationInfo(),
     val effectiveNorthMode: NorthMode = NorthMode.MAGNETIC_NORTH,
     val waitingForGpsForTrueNorth: Boolean = false,
     val hasSensorSupport: Boolean = true,
-    val detectedCameraFovDeg: Float? = null
+    val detectedCameraFovDeg: Float? = null,
+    val lockedTarget: LockedTargetInfo? = null
 )
