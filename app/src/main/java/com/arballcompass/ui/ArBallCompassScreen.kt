@@ -420,9 +420,15 @@ fun ArBallCompassScreen(
             distanceUnit = settings.distanceUnit,
             cityLanguage = settings.cityNameLanguage,
             zoomRatio = zoomRatio,
-            trailPoints = trailBearingPoints
+            trailPoints = trailBearingPoints,
+            thicknessScale = settings.pathThickness.widthScale
         )
-        sphereRenderer.updateCelestial(celestialSnapshot, settings.cityNameLanguage, zoomRatio)
+        sphereRenderer.updateCelestial(
+            snapshot = celestialSnapshot,
+            cityLanguage = settings.cityNameLanguage,
+            zoomRatio = zoomRatio,
+            thicknessScale = settings.pathThickness.widthScale
+        )
         sphereRenderer.updateStars(starSkySnapshot, settings.cityNameLanguage, zoomRatio)
     }
 

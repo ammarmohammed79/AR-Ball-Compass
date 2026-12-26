@@ -12,6 +12,7 @@ import com.arballcompass.model.CoordinateFormat
 import com.arballcompass.model.CustomWaypoint
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.PathThickness
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import org.json.JSONArray
@@ -40,6 +41,9 @@ class SettingsRepository(context: Context) {
             ecoMode30Fps = prefs.getBoolean(KEY_ECO_30FPS, false),
             flatCompassAutoSwitch = prefs.getBoolean(KEY_FLAT_COMPASS_AUTO, true),
             gridOpacity = prefs.getFloat(KEY_GRID_OPACITY, 0.88f).coerceIn(0.25f, 1.0f),
+            pathThickness = runCatching {
+                PathThickness.valueOf(prefs.getString(KEY_PATH_THICKNESS, PathThickness.MEDIUM.name)!!)
+            }.getOrDefault(PathThickness.MEDIUM),
             showElevationRings = prefs.getBoolean(KEY_ELEVATION_RINGS, true),
             showDegreeLabels = prefs.getBoolean(KEY_DEGREE_LABELS, true),
             showSecondaryNorthMarker = prefs.getBoolean(KEY_SECONDARY_NORTH, true),
@@ -98,6 +102,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_ECO_30FPS, settings.ecoMode30Fps)
             .putBoolean(KEY_FLAT_COMPASS_AUTO, settings.flatCompassAutoSwitch)
             .putFloat(KEY_GRID_OPACITY, settings.gridOpacity)
+            .putString(KEY_PATH_THICKNESS, settings.pathThickness.name)
             .putBoolean(KEY_ELEVATION_RINGS, settings.showElevationRings)
             .putBoolean(KEY_DEGREE_LABELS, settings.showDegreeLabels)
             .putBoolean(KEY_SECONDARY_NORTH, settings.showSecondaryNorthMarker)
@@ -214,6 +219,7 @@ class SettingsRepository(context: Context) {
         const val KEY_ECO_30FPS = "eco_mode_30fps"
         const val KEY_FLAT_COMPASS_AUTO = "flat_compass_auto_switch"
         const val KEY_GRID_OPACITY = "grid_opacity"
+        const val KEY_PATH_THICKNESS = "path_thickness"
         const val KEY_ELEVATION_RINGS = "show_elevation_rings"
         const val KEY_DEGREE_LABELS = "show_degree_labels"
         const val KEY_SECONDARY_NORTH = "show_secondary_north"

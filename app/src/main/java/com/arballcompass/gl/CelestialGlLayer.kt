@@ -29,6 +29,7 @@ class CelestialGlLayer {
     private var pendingSnapshot: CelestialMath.CelestialSnapshot? = null
     private var pendingLanguage: CityNameLanguage = CityNameLanguage.ENGLISH
     private var pendingZoomRatio: Float = 1f
+    private var pendingThicknessScale: Float = 1f
     private var isDirty = false
 
     private var textureId = 0
@@ -79,17 +80,21 @@ class CelestialGlLayer {
     fun updateCelestial(
         snapshot: CelestialMath.CelestialSnapshot?,
         language: CityNameLanguage = CityNameLanguage.ENGLISH,
-        zoomRatio: Float = 1f
+        zoomRatio: Float = 1f,
+        thicknessScale: Float = 1f
     ) {
         val clampedZoom = zoomRatio.coerceIn(1f, 4f)
+        val clampedThickness = thicknessScale.coerceIn(0.4f, 2.5f)
         synchronized(lock) {
             if (pendingSnapshot == snapshot &&
                 pendingLanguage == language &&
-                kotlin.math.abs(pendingZoomRatio - clampedZoom) < 0.05f
+                kotlin.math.abs(pendingZoomRatio - clampedZoom) < 0.05f &&
+                kotlin.math.abs(pendingThicknessScale - clampedThickness) < 0.02f
             ) return
             pendingSnapshot = snapshot
             pendingLanguage = language
             pendingZoomRatio = clampedZoom
+            pendingThicknessScale = clampedThickness
             isDirty = true
         }
     }
@@ -98,11 +103,13 @@ class CelestialGlLayer {
         val snapshot: CelestialMath.CelestialSnapshot?
         val lang: CityNameLanguage
         val zoom: Float
+        val thick: Float
         synchronized(lock) {
             if (!isDirty) return
             snapshot = pendingSnapshot
             lang = pendingLanguage
             zoom = pendingZoomRatio
+            thick = pendingThicknessScale
             isDirty = false
         }
 
@@ -121,6 +128,7 @@ class CelestialGlLayer {
 
         val radius = SphereGeometryBuilder.SPHERE_RADIUS * 0.945f
         val zoomScale = (1f / zoom).coerceIn(0.35f, 1f)
+        val wScale = zoomScale * thick
 
         val sunGlow = mutableListOf<Float>()
         val sunCore = mutableListOf<Float>()
@@ -134,14 +142,14 @@ class CelestialGlLayer {
             val pA = OrientationMath.sphericalEnuToCartesian(a.azimuthDeg, a.altitudeDeg, radius)
             val pB = OrientationMath.sphericalEnuToCartesian(b.azimuthDeg, b.altitudeDeg, radius)
             if (a.altitudeDeg >= -1.5f || b.altitudeDeg >= -1.5f) {
-                addSphereRibbonSegment(sunGlow, pA, pB, halfWidth = 0.16f * zoomScale)
-                addSphereRibbonSegment(sunCore, pA, pB, halfWidth = 0.068f * zoomScale)
+                addSphereRibbonSegment(sunGlow, pA, pB, halfWidth = 0.155f * wScale)
+                addSphereRibbonSegment(sunCore, pA, pB, halfWidth = 0.068f * wScale)
                 // Add crisp hourly marker diamond every 4 samples (4 * 15min = 1 hour)
                 if (i % 4 == 0 && a.altitudeDeg > 1.5f) {
-                    addSphereDiamond(hourDots, a.azimuthDeg, a.altitudeDeg, radius * 0.996f, 0.14f * zoomScale)
+                    addSphereDiamond(hourDots, a.azimuthDeg, a.altitudeDeg, radius * 0.996f, (0.135f * zoomScale * thick.coerceIn(0.75f, 1.5f)))
                 }
             } else {
-                addSphereRibbonSegment(sunNight, pA, pB, halfWidth = 0.042f * zoomScale)
+                addSphereRibbonSegment(sunNight, pA, pB, halfWidth = 0.042f * wScale)
             }
         }
 
@@ -155,10 +163,10 @@ class CelestialGlLayer {
             val pA = OrientationMath.sphericalEnuToCartesian(a.azimuthDeg, a.altitudeDeg, radius * 0.992f)
             val pB = OrientationMath.sphericalEnuToCartesian(b.azimuthDeg, b.altitudeDeg, radius * 0.992f)
             if (a.altitudeDeg >= -1.5f || b.altitudeDeg >= -1.5f) {
-                addSphereRibbonSegment(moonGlow, pA, pB, halfWidth = 0.135f * zoomScale)
-                addSphereRibbonSegment(moonCore, pA, pB, halfWidth = 0.058f * zoomScale)
+                addSphereRibbonSegment(moonGlow, pA, pB, halfWidth = 0.135f * wScale)
+                addSphereRibbonSegment(moonCore, pA, pB, halfWidth = 0.058f * wScale)
             } else {
-                addSphereRibbonSegment(moonNight, pA, pB, halfWidth = 0.036f * zoomScale)
+                addSphereRibbonSegment(moonNight, pA, pB, halfWidth = 0.036f * wScale)
             }
         }
 

@@ -221,7 +221,11 @@ fun CompassHudOverlay(
                         CompactTopBadge(
                             icon = Icons.Rounded.ZoomIn,
                             text = String.format(Locale.US, "%.1fx", zoomRatio),
-                            tint = if (zoomRatio > 1.05f) accent else primaryHudTextColor,
+                            tint = when {
+                                zoomRatio > 1.05f -> accent
+                                nightRed -> NightRedInk
+                                else -> InkPrimary
+                            },
                             nightRed = nightRed,
                             onClick = onCycleZoom
                         )

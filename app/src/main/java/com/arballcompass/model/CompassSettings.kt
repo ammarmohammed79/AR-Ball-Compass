@@ -25,6 +25,16 @@ enum class AppLanguage(val displayName: String, val nativeLabel: String) {
     ARABIC("Arabic", "العربية")
 }
 
+enum class PathThickness(
+    val displayName: String,
+    val arabicName: String,
+    val widthScale: Float
+) {
+    THIN("Thin", "رفيع", 0.55f),
+    MEDIUM("Medium", "متوسط", 1.0f),
+    BOLD("Bold", "عريض", 1.85f)
+}
+
 enum class SphereTheme(
     val displayName: String,
     val primaryRgba: FloatArray,
@@ -64,6 +74,7 @@ data class CompassSettings(
     val ecoMode30Fps: Boolean = false,
     val flatCompassAutoSwitch: Boolean = true,
     val gridOpacity: Float = 0.88f,
+    val pathThickness: PathThickness = PathThickness.MEDIUM,
     val showElevationRings: Boolean = true,
     val showDegreeLabels: Boolean = true,
     val showSecondaryNorthMarker: Boolean = true,

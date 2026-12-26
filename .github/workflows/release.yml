@@ -108,7 +108,8 @@ jobs:
           ### Highlights
           - **Smart Anti-Overlap City & Peak Labels (English / العربية)**: Tightly content-fitted pills + strict 2D angular decluttering eliminate overlapping labels in dense horizons, with selectable **English or Arabic** names for all cities & mountain peaks.
           - **Unified Top-Left Telemetry Stack**: Elevation/Roll, Altitude, GPS coordinates, and Declination now stack cleanly below the top-left compass heading with uniform backgroundless typography (both live HUD and AR photo stamps).
-          - **Vivid Sun & Moon 3D Ribbon Paths + Sunrise/Sunset & Golden Hour**: Thick glowing 3D triangle-strip ribbons for both 24h Sun & Moon tracks, hourly markers, Sunrise/Sunset horizon badges, and live Golden Hour countdown.
+          - **Vivid Sun & Moon 3D Ribbon Paths + Adjustable Line Width**: Choose **Thin / Medium / Bold** width for the 24h Sun path, 24h Moon path, and straight red Target City / Qibla / Waypoint sight-lines, plus hourly markers, Sunrise/Sunset horizon badges, and live Golden Hour countdown.
+          - **High-Contrast 1.0x Zoom Lens Badge**: Fixed zoom lens icon contrast at \`1.0x\` on light pills for clear readability over live camera backgrounds.
           - **True 3D Peak Elevation & Polaris / Bright Stars**: Calculates physical elevation angles for tall summits (with Earth curvature/refraction) and overlays **Polaris (North Star)** + 25+ bright stars & constellations.
           - **Pinch-to-Zoom (\`1x–4x\`) + Optical FOV Sync, Torch & EV Slider**: Zoom into distant landmarks while keeping 3D AR overlays locked in alignment, plus quick flashlight and camera exposure control.
           - **Offline Backtrack Trail, Share-to-Compass & GPX/KML**: Record breadcrumb return trails offline, share Google Maps/WhatsApp/\`geo:\` links straight to the compass, and import/export waypoints via GPX & KML.

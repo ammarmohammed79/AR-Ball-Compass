@@ -76,6 +76,7 @@ import com.arballcompass.model.CoordinateFormat
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.LocationInfo
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.PathThickness
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
@@ -649,6 +650,25 @@ fun SettingsSheet(
                 ink = ink,
                 inkSub = inkSub,
                 onCheckedChange = { onSettingsChanged(settings.copy(showSunMoonPath = it)) }
+            )
+
+            SegmentedOptionRow(
+                label = AppStrings.pick(
+                    appLang,
+                    "Sun, Moon & Target Line Width",
+                    "سُمك مسار الشمس والقمر وخط المدينة"
+                ),
+                options = PathThickness.entries.map {
+                    if (appLang == AppLanguage.ARABIC) it.arabicName else it.displayName
+                },
+                selectedIndex = PathThickness.entries.indexOf(settings.pathThickness),
+                cardSoft = cardSoft,
+                borderDefault = dividerColor,
+                ink = ink,
+                inkSub = inkSub,
+                onSelected = { idx ->
+                    onSettingsChanged(settings.copy(pathThickness = PathThickness.entries[idx]))
+                }
             )
 
             SettingsToggleRow(
