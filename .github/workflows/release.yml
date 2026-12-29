@@ -105,14 +105,11 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.5.0
-          - **Built-in Live QR Target Scanner (#2)**: Scan any AR Ball Compass or Maps QR code right inside the app camera — instantly adds the target and projects a straight red AR line with zero external scanner apps required.
-          - **AR Freeze-Frame Hold (#3)**: One-tap **Freeze** button in the Quick Dock pauses both the live camera feed and 3D compass sphere in place so you can lower your hand, read angles comfortably, and still tap any frozen 3D city/landmark pill!
-          - **Speedometer & Live ETA (#4)**: Live GPS speed (\`km/h\`, \`mph\`, or \`kn\`) and real-time estimated arrival time (\`ETA\`) toward your active route stop or primary tracked destination.
-          - **Multi-Stop Route Sequence with Auto-Advance (#5)**: Build an ordered multi-stop route, project a live AR line to the active stop with leg & total remaining distance, and automatically advance to the next stop with an arrival chime when entering your chosen arrival radius (\`25m–250m\`).
-          - **Interactive OpenStreetMap Map Picker (#7)**: Drag, zoom, view your live GPS + rotating Camera FOV cone, see all saved waypoints & routes on the map, and tap anywhere to drop a pin to **Track Red Line**, **Save Pin**, or **Add to Route**.
-          - **Colored Waypoint Categories & Floating Quick Search (#8)**: Organize saved waypoints into 6 color-coded groups (\`General\`, \`Work\`, \`Travel\`, \`Family\`, \`Emergency\`, \`Favorite\`) with visibility toggles, plus a one-tap **Search** button in the Quick Dock for instant offline & online lookup without opening Settings.
-          - **Audio / Sonar Bearing Guidance & Bilingual Voice Readout (#9)**: Proximity radar sonar pips that speed up as you align with your target, plus optional English & Arabic voice bearing/distance readouts.
+          ### Highlights in v1.5.1
+          - **About Section in Settings**: Added a clean **About** card at the bottom of Settings displaying **AR Ball Compass**, the live app version (automatically synced with every release via \`BuildConfig.VERSION_NAME\`), **Check for Updates**, and **Source Code**.
+          - **Live In-App Update Checker**: Tapping **Check for Updates** queries GitHub Releases directly to report whether you are on the latest version or offers a one-tap download link when a newer release is available.
+          - **Direct Source Code Link**: One-tap access to the official GitHub repository (\`ammarmohammed79/AR-Ball-Compass\`).
+          - Includes all v1.5.0 features: Live QR Target Scanner, AR Freeze-Frame Hold, Speedometer & Live ETA, Multi-Stop Route Auto-Advance, Interactive OpenStreetMap Picker, Waypoint Categories & Quick Search, and Audio/Sonar Guidance.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

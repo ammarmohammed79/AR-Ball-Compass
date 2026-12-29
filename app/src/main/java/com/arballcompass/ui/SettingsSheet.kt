@@ -1,5 +1,7 @@
 package com.arballcompass.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,9 +24,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +69,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arballcompass.BuildConfig
+import com.arballcompass.data.AppUpdateChecker
+import com.arballcompass.data.UpdateCheckResult
 import com.arballcompass.geo.GeoMath
 import com.arballcompass.geo.OnlinePlaceSearch
 import com.arballcompass.geo.WorldCitiesDatabase
@@ -1351,6 +1359,268 @@ fun SettingsSheet(
                     onSettingsChanged(settings.copy(altitudeUnit = AltitudeUnit.entries[idx]))
                 }
             )
+
+            HorizontalDivider(color = dividerColor)
+
+            // SECTION 9: About (App Name, Dynamic Version, Check for Updates, Source Code)
+            SettingsSectionHeader(AppStrings.pick(appLang, "ABOUT", "حول التطبيق"), inkSub)
+
+            var checkingUpdates by remember { mutableStateOf(false) }
+            var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+            val currentVersionName = BuildConfig.VERSION_NAME
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(cardSoft)
+                    .border(1.dp, dividerColor, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "AR Ball Compass",
+                                color = ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = AppStrings.pick(
+                                    appLang,
+                                    "Version v$currentVersionName",
+                                    "الإصدار v$currentVersionName"
+                                ),
+                                color = inkSub,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "v$currentVersionName",
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = dividerColor)
+
+                // Check for Updates Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = !checkingUpdates) {
+                            checkingUpdates = true
+                            updateResult = null
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    AppUpdateChecker.checkForUpdate(currentVersionName)
+                                }
+                                updateResult = res
+                                checkingUpdates = false
+                            }
+                        }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = AppStrings.pick(appLang, "Check for Updates", "التحقق من التحديثات"),
+                                color = ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = when {
+                                    checkingUpdates -> AppStrings.pick(appLang, "Checking GitHub Releases…", "جاري التحقق من التحديثات…")
+                                    updateResult is UpdateCheckResult.UpToDate -> AppStrings.pick(
+                                        appLang,
+                                        "You are on the latest version (v$currentVersionName)",
+                                        "تستخدم أحدث إصدار بالفعل (v$currentVersionName)"
+                                    )
+                                    updateResult is UpdateCheckResult.UpdateAvailable -> {
+                                        val latest = (updateResult as UpdateCheckResult.UpdateAvailable).latestVersion
+                                        AppStrings.pick(
+                                            appLang,
+                                            "New update available: $latest",
+                                            "يتوفر تحديث جديد: $latest"
+                                        )
+                                    }
+                                    updateResult is UpdateCheckResult.Error -> AppStrings.pick(
+                                        appLang,
+                                        "Could not reach GitHub — tap Open Releases below",
+                                        "تعذر الاتصال بـ GitHub — يمكنك فتح صفحة الإصدارات"
+                                    )
+                                    else -> AppStrings.pick(
+                                        appLang,
+                                        "Check GitHub Releases & Komi Store",
+                                        "فحص أحدث إصدار على GitHub و Komi Store"
+                                    )
+                                },
+                                color = if (updateResult is UpdateCheckResult.UpdateAvailable) accent else inkSub,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    if (checkingUpdates) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = accent
+                        )
+                    }
+                }
+
+                when (val res = updateResult) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(res.releaseUrl))
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                AppStrings.pick(
+                                    appLang,
+                                    "Download ${res.latestVersion}",
+                                    "تحميل الإصدار ${res.latestVersion}"
+                                ),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateChecker.RELEASES_PAGE_URL))
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                AppStrings.pick(appLang, "Open GitHub Releases", "فتح صفحة الإصدارات"),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+
+                HorizontalDivider(color = dividerColor)
+
+                // Source Code Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateChecker.REPO_URL))
+                                )
+                            }
+                        }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Code,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = AppStrings.pick(appLang, "Source Code", "الكود المصدري"),
+                                color = ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "github.com/ammarmohammed79/AR-Ball-Compass",
+                                color = inkSub,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = inkSub,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
