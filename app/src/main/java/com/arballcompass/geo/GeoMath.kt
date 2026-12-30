@@ -134,7 +134,7 @@ object GeoMath {
     ): Float {
         val label = when (marker.kind) {
             MarkerKind.QIBLA -> QiblaReference.shortLabel(cityNameLanguage)
-            MarkerKind.BACKTRACK_START -> if (cityNameLanguage == CityNameLanguage.ARABIC) "نقطة البداية" else "START"
+            MarkerKind.BACKTRACK_START -> PlaceLocalization.localizeSpecialLabel("START", cityNameLanguage)
             else -> marker.city.displayName(cityNameLanguage)
         }.take(14)
         val distStr = formatDistance(marker.distanceKm, distanceUnit)

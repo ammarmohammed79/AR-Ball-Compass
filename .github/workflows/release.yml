@@ -105,11 +105,16 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.7.0
-          - **7 3D AR Ball Layouts (\`L1\`–\`L7\`)**: Switch the 3D compass sphere geometry live at 60fps between **Classic Wireframe**, **Minimal Horizon Ring**, **Geodesic Dome (Icosphere)**, **Aviation Pitch Ladder (HUD)**, **Starlight Dotted Matrix**, **Celestial Astrolabe (with tilted \`23.5°\` golden Ecliptic ring)**, and **Tactical Radar Cage**.
-          - **6 New AR Ball Color Styles (\`S1\`–\`S6\`)**: Added **Pure White Glass**, **Astrolabe Gold**, **Arctic M15 Sky**, **High-Sun Mono**, **Sunset Coral**, and **Space Violet** alongside the 3 original themes (9 total styles).
-          - **Quick Dock \`Ball Style\` Live Switcher**: Pinned 1-tap button in the Quick Dock opening a compact live picker right above the dock so you can watch the 3D AR Ball morph in real time without opening Settings.
-          - **Settings & About**: Organized 3-column Layout & Color Style grids in Settings, plus auto-synced \`v1.7.0\` version in **About**.
+          ### Highlights in v1.8.0
+          - **30-Language App UI & 30-Language Places/Cities**: Full searchable 30-language picker for both the App UI and all Horizon Cities, Mountain Peaks, Landmarks, Airports, Stars, Celestial Labels, and live Online Place Search (English, Arabic, Kurdish Sorani, Turkish, Persian, French, Spanish, German, Italian, Portuguese, Russian, Chinese Simplified/Traditional, Japanese, Korean, Hindi, Urdu, Bengali, Indonesian, Malay, Vietnamese, Thai, Dutch, Polish, Ukrainian, Greek, Swedish, Romanian, Czech, and Swahili).
+          - **Map Distance & Land Area Ruler (\`#2\`)**: Switch the Interactive Map Picker into **Ruler & Area** mode to measure geodesic paths and closed polygons in **m² / km²**, **Hectares**, **Iraqi Donum (\`2,500 m²\`)**, and **Acres**.
+          - **Pro Coordinate Systems (\`#4\`)**: Live WGS84 **UTM Grid**, **MGRS Military**, and **Google Plus Codes** alongside DD and DMS in both the top-left HUD and Clipboard Copy.
+          - **Barometric Altimeter & Weather Trend (\`#5\`)**: Hardware barometer (\`TYPE_PRESSURE\`) integration with live \`hPa\`, barometric altitude, 1-tap GPS QNH calibration, sparkline graph, and weather pressure trend alerts.
+          - **360° Interactive Horizon Panorama Strip (\`#6\`)**: Flat scrollable 360° skyline explorer showing live camera FOV, cities, peaks, landmarks, airports, Sun/Moon, and 1-tap red-line tracking.
+          - **Visual AR Stadia Rangefinder (\`#7\`)**: Measure object distance or height visually using live camera FOV brackets — works completely without GPS.
+          - **One-Tap Smart Profiles (\`#8\`)**: Instant presets for **City / Drive**, **Hiking / Trail**, **Astronomy**, and **Surveyor Pro** in both the Quick Dock and Settings.
+          - **Full Backup & Restore (\`#10\`)**: Export and restore all settings, 30-language choices, pinned Quick Dock, waypoints, tracked cities, routes, and parked car in one portable JSON file.
+          - **Dynamic Version Fix**: Settings top header now automatically syncs with \`BuildConfig.VERSION_NAME\` (\`v1.8.0\`) alongside **About**.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

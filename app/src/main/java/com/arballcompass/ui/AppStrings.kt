@@ -3,9 +3,14 @@ package com.arballcompass.ui
 import com.arballcompass.model.AppLanguage
 
 /**
- * Lightweight bilingual UI strings (English default, optional Arabic toggle in Settings).
+ * 30-Language UI string resolver.
+ * English defaults cleanly to [en], Arabic uses [ar], and the other 28 languages
+ * resolve through [AppLocalization.translate].
  */
 object AppStrings {
-    fun pick(lang: AppLanguage, en: String, ar: String): String =
-        if (lang == AppLanguage.ARABIC) ar else en
+    fun pick(lang: AppLanguage, en: String, ar: String): String = when (lang) {
+        AppLanguage.ENGLISH -> en
+        AppLanguage.ARABIC -> ar
+        else -> AppLocalization.translate(lang, en)
+    }
 }

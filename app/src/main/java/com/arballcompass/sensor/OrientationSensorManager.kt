@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import com.arballcompass.geo.V180ProMath
 import com.arballcompass.model.OrientationSnapshot
 import com.arballcompass.model.SensorAccuracy
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Manages Android orientation sensors with quaternion SLERP smoothing.
- * Uses TYPE_ROTATION_VECTOR when available (fused gyroscope + accelerometer + magnetometer),
- * with an automatic fallback to TYPE_ACCELEROMETER + TYPE_MAGNETIC_FIELD.
+ * Manages Android orientation sensors with quaternion SLERP smoothing, plus optional
+ * hardware Barometer (TYPE_PRESSURE) for barometric altimeter & weather trend analysis.
  */
 class OrientationSensorManager(context: Context) : SensorEventListener {
 
@@ -22,10 +22,12 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private val rotationVectorSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val accelerometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val magnetometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+    private val pressureSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
 
     private val useRotationVector: Boolean = rotationVectorSensor != null
     val hasSensorSupport: Boolean =
         useRotationVector || (accelerometerSensor != null && magnetometerSensor != null)
+    val hasBarometer: Boolean = pressureSensor != null
 
     @Volatile
     var smoothingFactor: Float = 0.22f
@@ -33,6 +35,8 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private var smoothedQuaternion: OrientationMath.Quaternion? = null
     private var currentAccuracy: SensorAccuracy = SensorAccuracy.MEDIUM
     private var smoothedMagneticFieldUt: Float = 0f
+    private var smoothedPressureHpa: Float? = null
+    private var lastPressureRecordMs: Long = 0L
 
     // Fallback buffers for accelerometer + magnetometer devices
     private val accelValues = FloatArray(3)
@@ -41,14 +45,20 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private var hasMag = false
     private val fallbackMatrix = FloatArray(9)
 
-    private val _orientation = MutableStateFlow(OrientationSnapshot())
+    private val _orientation = MutableStateFlow(OrientationSnapshot(hasBarometer = hasBarometer))
     val orientation: StateFlow<OrientationSnapshot> = _orientation.asStateFlow()
+
+    private val _pressureHistory = MutableStateFlow<List<V180ProMath.PressureSample>>(emptyList())
+    val pressureHistory: StateFlow<List<V180ProMath.PressureSample>> = _pressureHistory.asStateFlow()
 
     // Lock-free callback for 60fps OpenGL renderer updates without GC pressure
     @Volatile
     var onMatrixUpdated: ((FloatArray) -> Unit)? = null
 
     fun start() {
+        pressureSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+        }
         if (!hasSensorSupport) return
         smoothedQuaternion = null
         if (useRotationVector) {
@@ -76,6 +86,27 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_PRESSURE) {
+            val rawHpa = event.values.firstOrNull() ?: return
+            if (rawHpa in 300f..1150f) {
+                val prevP = smoothedPressureHpa
+                val nextP = if (prevP == null) rawHpa else prevP + (rawHpa - prevP) * 0.15f
+                smoothedPressureHpa = nextP
+                _orientation.value = _orientation.value.copy(
+                    pressureHpa = nextP,
+                    hasBarometer = true
+                )
+                val now = System.currentTimeMillis()
+                if (lastPressureRecordMs == 0L || now - lastPressureRecordMs >= 15_000L) {
+                    lastPressureRecordMs = now
+                    val updated = (_pressureHistory.value + V180ProMath.PressureSample(now, nextP))
+                        .takeLast(120)
+                    _pressureHistory.value = updated
+                }
+            }
+            return
+        }
+
         if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
             val mx = event.values[0]
             val my = event.values[1]
@@ -134,6 +165,8 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
             pitchDeg = angles.pitchDeg,
             rollDeg = angles.rollDeg,
             magneticFieldMicroTesla = smoothedMagneticFieldUt,
+            pressureHpa = smoothedPressureHpa,
+            hasBarometer = hasBarometer,
             accuracy = currentAccuracy,
             rotationMatrixRowMajor = rowMajorMatrix
         )

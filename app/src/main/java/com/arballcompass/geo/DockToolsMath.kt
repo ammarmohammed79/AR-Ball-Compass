@@ -290,6 +290,12 @@ object DockToolsMath {
         return buildString {
             appendLine("AR Ball Compass Location")
             appendLine("Coordinates: $coords")
+            if (settings.coordinateFormat == com.arballcompass.model.CoordinateFormat.UTM ||
+                settings.coordinateFormat == com.arballcompass.model.CoordinateFormat.MGRS ||
+                settings.coordinateFormat == com.arballcompass.model.CoordinateFormat.PLUS_CODE
+            ) {
+                appendLine(ProCoordinatesMath.formatSingleLine(loc.latitude, loc.longitude, settings.coordinateFormat))
+            }
             appendLine("Altitude: $altStr | Heading: $headingStr ${uiState.cardinalDirection}")
             append("Map: https://maps.google.com/?q=$urlCoords")
         }

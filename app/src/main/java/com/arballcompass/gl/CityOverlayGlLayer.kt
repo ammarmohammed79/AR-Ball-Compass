@@ -252,7 +252,7 @@ class CityOverlayGlLayer {
             }
             val rawName = when (marker.kind) {
                 MarkerKind.QIBLA -> QiblaReference.shortLabel(cityLang)
-                MarkerKind.BACKTRACK_START -> if (cityLang == CityNameLanguage.ARABIC) "البداية" else "START"
+                MarkerKind.BACKTRACK_START -> com.arballcompass.geo.PlaceLocalization.localizeSpecialLabel("START", cityLang)
                 else -> marker.city.displayName(cityLang)
             }
             val labelName = if (rawName.length > 14) rawName.take(13) + "…" else rawName

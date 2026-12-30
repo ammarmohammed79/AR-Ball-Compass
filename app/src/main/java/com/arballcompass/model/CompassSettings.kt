@@ -5,9 +5,12 @@ enum class NorthMode(val displayName: String, val shortLabel: String) {
     MAGNETIC_NORTH("Magnetic North", "MAGNETIC NORTH")
 }
 
-enum class CoordinateFormat(val displayName: String) {
-    DECIMAL("Decimal (DD)"),
-    DMS("Degrees (DMS)")
+enum class CoordinateFormat(val displayName: String, val shortLabel: String) {
+    DECIMAL("Decimal (DD)", "DD"),
+    DMS("Degrees (DMS)", "DMS"),
+    UTM("UTM Grid", "UTM"),
+    MGRS("MGRS Military", "MGRS"),
+    PLUS_CODE("Plus Code", "Plus+")
 }
 
 enum class AltitudeUnit(val displayName: String, val symbol: String) {
@@ -20,9 +23,54 @@ enum class UiVisualMode(val displayName: String) {
     NIGHT_VISION_RED("Night Vision")
 }
 
-enum class AppLanguage(val displayName: String, val nativeLabel: String) {
-    ENGLISH("English", "English"),
-    ARABIC("Arabic", "العربية")
+enum class AppLanguage(
+    val isoCode: String,
+    val displayName: String,
+    val nativeLabel: String,
+    val isRtl: Boolean = false
+) {
+    ENGLISH("en", "English", "English"),
+    ARABIC("ar", "Arabic", "العربية", isRtl = true),
+    KURDISH("ckb", "Kurdish (Sorani)", "کوردی", isRtl = true),
+    TURKISH("tr", "Turkish", "Türkçe"),
+    PERSIAN("fa", "Persian", "فارسی", isRtl = true),
+    FRENCH("fr", "French", "Français"),
+    SPANISH("es", "Spanish", "Español"),
+    GERMAN("de", "German", "Deutsch"),
+    ITALIAN("it", "Italian", "Italiano"),
+    PORTUGUESE("pt", "Portuguese", "Português"),
+    RUSSIAN("ru", "Russian", "Русский"),
+    CHINESE_SIMPLIFIED("zh", "Chinese (Simplified)", "简体中文"),
+    CHINESE_TRADITIONAL("zh-TW", "Chinese (Traditional)", "繁體中文"),
+    JAPANESE("ja", "Japanese", "日本語"),
+    KOREAN("ko", "Korean", "한국어"),
+    HINDI("hi", "Hindi", "हिन्दी"),
+    URDU("ur", "Urdu", "اردو", isRtl = true),
+    BENGALI("bn", "Bengali", "বাংলা"),
+    INDONESIAN("id", "Indonesian", "Bahasa Indonesia"),
+    MALAY("ms", "Malay", "Bahasa Melayu"),
+    VIETNAMESE("vi", "Vietnamese", "Tiếng Việt"),
+    THAI("th", "Thai", "ไทย"),
+    DUTCH("nl", "Dutch", "Nederlands"),
+    POLISH("pl", "Polish", "Polski"),
+    UKRAINIAN("uk", "Ukrainian", "Українська"),
+    GREEK("el", "Greek", "Ελληνικά"),
+    SWEDISH("sv", "Swedish", "Svenska"),
+    ROMANIAN("ro", "Romanian", "Română"),
+    CZECH("cs", "Czech", "Čeština"),
+    SWAHILI("sw", "Swahili", "Kiswahili")
+}
+
+enum class CompassProfile(
+    val displayName: String,
+    val arabicName: String,
+    val subtitleEn: String,
+    val subtitleAr: String
+) {
+    CITY_DRIVE("City / Drive", "المدينة والقيادة", "Clean horizon, airports, ETA & high contrast", "أفق نظيف، مطارات، سرعة وتباين عالٍ"),
+    HIKING("Hiking / Trail", "الرحلات والجبال", "3D peaks, radar, clinometer & barometer", "قمم ثلاثية الأبعاد، رادار، ميل وضغط جوي"),
+    ASTRONOMY("Astronomy", "الفلك والنجوم", "Night red, astrolabe, stars & bold sun/moon", "رؤية ليلية، إسطرلاب، نجوم ومسار شمس وقمر"),
+    SURVEYOR("Surveyor Pro", "المسّاح المحترف", "UTM grid, aviation HUD, tactical cage & slope", "إحداثيات UTM، شريط طيران، قفص رادار وميل")
 }
 
 enum class PathThickness(
@@ -81,7 +129,7 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     NORTH_TOGGLE("True / Mag", "الشمال"),
     HORIZON_LAYERS("Layers", "الطبقات"),
     NIGHT_VISION("Night Red", "رؤية ليلية"),
-    CITY_LANG("AR / EN", "لغة المدن"),
+    CITY_LANG("Place Lang", "لغة المدن"),
     HUD_RETICLE("HUD / Reticle", "شريط ومصوّب"),
     CAM_ECO("Cam / Eco", "كاميرا/توفير"),
     ANGLE_MEASURE("Angle A↔B", "زاوية A↔B"),
@@ -89,16 +137,21 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     PARK_HOME("Park / Home", "موقع السيارة"),
     FLAT_2D("Flat 2D", "بوصلة مسطّحة"),
     TRIP_STATS("Trip Stats", "إحصاء الرحلة"),
-    BALL_STYLE("Ball Style", "شكل الكرة");
+    BALL_STYLE("Ball Style", "شكل الكرة"),
+    // v1.8.0 Pro Tools Expansion
+    BAROMETER("Barometer", "الضغط الجوي"),
+    PANORAMA_360("360° Strip", "شريط 360°"),
+    STADIA_RANGE("Rangefinder", "قياس المسافة"),
+    PROFILES("Profiles", "الأوضاع");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
             BALL_STYLE,
+            PROFILES,
             HIGH_CONTRAST,
             QUICK_SEARCH,
             MAP_PICKER,
-            HORIZON_LAYERS,
-            PARK_HOME
+            PANORAMA_360
         )
     }
 }
@@ -252,5 +305,8 @@ data class CompassSettings(
     val pinnedQuickTools: Set<QuickTool> = QuickTool.defaultPinned,
     val compactDockWithMore: Boolean = true,
     val parkedCarLocation: CityLocation? = null,
-    val customWaypoints: List<CustomWaypoint> = emptyList()
+    val customWaypoints: List<CustomWaypoint> = emptyList(),
+    val baroSeaLevelQnhHpa: Float = 1013.25f,
+    val showBaroInTelemetry: Boolean = true,
+    val activeProfile: CompassProfile? = null
 )

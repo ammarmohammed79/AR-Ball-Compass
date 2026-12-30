@@ -34,9 +34,42 @@ enum class WaypointCategory(
     FAVORITE("Favorite", "مفضلة", 0xFF7C3AED, 0xF5F5F3FF, 0xFF3B0764)
 }
 
-enum class CityNameLanguage(val displayName: String, val nativeLabel: String) {
-    ENGLISH("English", "English"),
-    ARABIC("Arabic", "العربية")
+enum class CityNameLanguage(
+    val isoCode: String,
+    val displayName: String,
+    val nativeLabel: String,
+    val isRtl: Boolean = false
+) {
+    ENGLISH("en", "English", "English"),
+    ARABIC("ar", "Arabic", "العربية", isRtl = true),
+    KURDISH("ckb", "Kurdish (Sorani)", "کوردی", isRtl = true),
+    TURKISH("tr", "Turkish", "Türkçe"),
+    PERSIAN("fa", "Persian", "فارسی", isRtl = true),
+    FRENCH("fr", "French", "Français"),
+    SPANISH("es", "Spanish", "Español"),
+    GERMAN("de", "German", "Deutsch"),
+    ITALIAN("it", "Italian", "Italiano"),
+    PORTUGUESE("pt", "Portuguese", "Português"),
+    RUSSIAN("ru", "Russian", "Русский"),
+    CHINESE_SIMPLIFIED("zh", "Chinese (Simplified)", "简体中文"),
+    CHINESE_TRADITIONAL("zh-TW", "Chinese (Traditional)", "繁體中文"),
+    JAPANESE("ja", "Japanese", "日本語"),
+    KOREAN("ko", "Korean", "한국어"),
+    HINDI("hi", "Hindi", "हिन्दी"),
+    URDU("ur", "Urdu", "اردو", isRtl = true),
+    BENGALI("bn", "Bengali", "বাংলা"),
+    INDONESIAN("id", "Indonesian", "Bahasa Indonesia"),
+    MALAY("ms", "Malay", "Bahasa Melayu"),
+    VIETNAMESE("vi", "Vietnamese", "Tiếng Việt"),
+    THAI("th", "Thai", "ไทย"),
+    DUTCH("nl", "Dutch", "Nederlands"),
+    POLISH("pl", "Polish", "Polski"),
+    UKRAINIAN("uk", "Ukrainian", "Українська"),
+    GREEK("el", "Greek", "Ελληνικά"),
+    SWEDISH("sv", "Swedish", "Svenska"),
+    ROMANIAN("ro", "Romanian", "Română"),
+    CZECH("cs", "Czech", "Čeština"),
+    SWAHILI("sw", "Swahili", "Kiswahili")
 }
 
 data class CityLocation(
@@ -47,14 +80,16 @@ data class CityLocation(
     val elevationMeters: Int? = null,
     val isPeak: Boolean = false,
     val arabicName: String = "",
-    val category: PlaceCategory = if (isPeak) PlaceCategory.PEAK else PlaceCategory.CITY
+    val category: PlaceCategory = if (isPeak) PlaceCategory.PEAK else PlaceCategory.CITY,
+    val localizedNames: Map<String, String> = emptyMap()
 ) {
     fun displayName(language: CityNameLanguage): String {
-        return if (language == CityNameLanguage.ARABIC && arabicName.isNotBlank()) {
-            arabicName
-        } else {
-            name
-        }
+        localizedNames[language.isoCode]?.takeIf { it.isNotBlank() }?.let { return it }
+        return com.arballcompass.geo.PlaceLocalization.localizePlace(
+            englishName = name,
+            arabicName = arabicName,
+            language = language
+        )
     }
 }
 
@@ -75,7 +110,11 @@ data class RouteStop(
     val arabicName: String = ""
 ) {
     fun displayName(language: CityNameLanguage): String {
-        return if (language == CityNameLanguage.ARABIC && arabicName.isNotBlank()) arabicName else name
+        return com.arballcompass.geo.PlaceLocalization.localizePlace(
+            englishName = name,
+            arabicName = arabicName,
+            language = language
+        )
     }
 }
 
@@ -122,5 +161,5 @@ object QiblaReference {
     )
 
     fun shortLabel(language: CityNameLanguage): String =
-        if (language == CityNameLanguage.ARABIC) "القبلة" else "Qibla"
+        com.arballcompass.geo.PlaceLocalization.localizeSpecialLabel("Qibla", language)
 }

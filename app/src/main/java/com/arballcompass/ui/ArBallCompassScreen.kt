@@ -123,6 +123,7 @@ fun ArBallCompassScreen(
     }
 
     val liveOrientationSnapshot by sensorManager.orientation.collectAsState()
+    val pressureHistory by sensorManager.pressureHistory.collectAsState()
     val locationInfo by locationManager.locationInfo.collectAsState()
 
     // #3 AR Freeze-Frame state (holds both live camera texture, 3D sphere & HUD telemetry)
@@ -158,7 +159,7 @@ fun ArBallCompassScreen(
     var showMapPickerDialog by remember { mutableStateOf(false) }
     var showRoutePlannerDialog by remember { mutableStateOf(false) }
 
-    // v1.6.0 Quick Dock expansion states (#1–#16)
+    // v1.6.0–v1.8.0 Quick Dock expansion states
     var sosFlashEnabled by remember { mutableStateOf(false) }
     var sosPulseOn by remember { mutableStateOf(false) }
     var manualFlat2DEnabled by remember { mutableStateOf(false) }
@@ -168,6 +169,12 @@ fun ArBallCompassScreen(
     var showParkedCarPanel by remember { mutableStateOf(false) }
     var showTripStatsPanel by remember { mutableStateOf(false) }
     var showBallStylePanel by remember { mutableStateOf(false) }
+    var showBarometerPanel by remember { mutableStateOf(false) }
+    var showStadiaPanel by remember { mutableStateOf(false) }
+    var showProfilesPanel by remember { mutableStateOf(false) }
+    var showPanorama360Dialog by remember { mutableStateOf(false) }
+    var showDockCityLangPicker by remember { mutableStateOf(false) }
+    var stadiaSpanFraction by remember { mutableFloatStateOf(0.28f) }
     var showMoreDockSheet by remember { mutableStateOf(false) }
     var triStation1 by remember { mutableStateOf<DockToolsMath.TriangulationStation?>(null) }
     var triOutcome by remember { mutableStateOf<DockToolsMath.TriangulationOutcome?>(null) }
@@ -183,6 +190,9 @@ fun ArBallCompassScreen(
         showParkedCarPanel = false
         showTripStatsPanel = false
         showBallStylePanel = false
+        showBarometerPanel = false
+        showStadiaPanel = false
+        showProfilesPanel = false
     }
 
     // Offline Backtrack / Breadcrumb Trail
@@ -274,6 +284,57 @@ fun ArBallCompassScreen(
                     statusMessage = "Imported ${imported.size} waypoint(s)"
                 } else {
                     statusMessage = "No GPX/KML waypoints found in file"
+                }
+            }
+        }
+    }
+
+    // #10 Full Backup & Restore (JSON via Storage Access Framework)
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val json = com.arballcompass.data.CompassBackupSerializer.exportToJson(
+                    settings = settings,
+                    appVersion = com.arballcompass.BuildConfig.VERSION_NAME
+                )
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                statusMessage = if (ok) {
+                    AppStrings.pick(settings.appLanguage, "Full backup saved!", "تم حفظ النسخة الاحتياطية الكاملة!")
+                } else {
+                    AppStrings.pick(settings.appLanguage, "Backup export failed", "فشل حفظ النسخة الاحتياطية")
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        com.arballcompass.data.CompassBackupSerializer.importFromJson(text, settings).getOrThrow()
+                    }
+                }
+                res.onSuccess { summary ->
+                    updateSettings(summary.settings)
+                    statusMessage = AppStrings.pick(
+                        summary.settings.appLanguage,
+                        "Restored backup (${summary.waypointCount} pins, ${summary.trackedCityCount} cities)",
+                        "تمت الاستعادة (${summary.waypointCount} موقع، ${summary.trackedCityCount} مدينة)"
+                    )
+                }.onFailure {
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Invalid backup file", "ملف النسخة الاحتياطية غير صالح")
                 }
             }
         }
@@ -914,6 +975,8 @@ fun ArBallCompassScreen(
         rollDeg = orientationSnapshot.rollDeg,
         magneticFieldMicroTesla = emfUt,
         emfStatus = emfStatus,
+        pressureHpa = orientationSnapshot.pressureHpa,
+        hasBarometer = orientationSnapshot.hasBarometer || sensorManager.hasBarometer,
         cardinalDirection = OrientationMath.azimuthToCardinal(displayAzimuth),
         accuracy = orientationSnapshot.accuracy,
         location = locationInfo,
@@ -1358,7 +1421,12 @@ fun ArBallCompassScreen(
                     showParkedCarPanel = showParkedCarPanel,
                     showTripStatsPanel = showTripStatsPanel,
                     showBallStylePanel = showBallStylePanel,
+                    showBarometerPanel = showBarometerPanel,
+                    showStadiaPanel = showStadiaPanel,
+                    showProfilesPanel = showProfilesPanel,
                     showMoreSheet = showMoreDockSheet,
+                    pressureHistory = pressureHistory,
+                    stadiaSpanFraction = stadiaSpanFraction,
                     triStation1 = triStation1,
                     triOutcome = triOutcome,
                     anglePointA = anglePointA,
@@ -1426,13 +1494,7 @@ fun ArBallCompassScreen(
                         }
                     },
                     onToggleCityLang = {
-                        val nextLang = if (settings.cityNameLanguage == CityNameLanguage.ARABIC) {
-                            CityNameLanguage.ENGLISH
-                        } else {
-                            CityNameLanguage.ARABIC
-                        }
-                        updateSettings(settings.copy(cityNameLanguage = nextLang))
-                        statusMessage = if (nextLang == CityNameLanguage.ARABIC) "المدن بالعربية" else "Cities in English"
+                        showDockCityLangPicker = true
                     },
                     onCycleHudReticle = {
                         val styles = ReticleStyle.entries
@@ -1514,6 +1576,45 @@ fun ArBallCompassScreen(
                         val next = !showBallStylePanel
                         closeAllDockPanels()
                         showBallStylePanel = next
+                    },
+                    onToggleBarometerPanel = {
+                        val next = !showBarometerPanel
+                        closeAllDockPanels()
+                        showBarometerPanel = next
+                    },
+                    onToggleStadiaPanel = {
+                        val next = !showStadiaPanel
+                        closeAllDockPanels()
+                        showStadiaPanel = next
+                    },
+                    onToggleProfilesPanel = {
+                        val next = !showProfilesPanel
+                        closeAllDockPanels()
+                        showProfilesPanel = next
+                    },
+                    onOpenPanorama360 = {
+                        closeAllDockPanels()
+                        showPanorama360Dialog = true
+                    },
+                    onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
+                    onSelectProfile = { profile ->
+                        updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
+                        statusMessage = AppStrings.pick(settings.appLanguage, profile.displayName, profile.arabicName)
+                        showProfilesPanel = false
+                    },
+                    onUpdateBaroQnh = { qnh ->
+                        updateSettings(settings.copy(baroSeaLevelQnhHpa = qnh))
+                    },
+                    onSyncBaroQnhToGps = {
+                        val p = uiState.pressureHpa
+                        if (p != null && locationInfo.hasFix) {
+                            val newQnh = com.arballcompass.geo.V180ProMath.calibrateSeaLevelQnh(
+                                measuredPressureHpa = p.toDouble(),
+                                knownAltitudeMeters = locationInfo.altitudeMeters
+                            ).toFloat()
+                            updateSettings(settings.copy(baroSeaLevelQnhHpa = newQnh))
+                            statusMessage = String.format(Locale.US, "QNH synced: %.1f hPa", newQnh)
+                        }
                     },
                     onToggleMoreSheet = { open -> showMoreDockSheet = open },
                     onTogglePinTool = { tool ->
@@ -1692,7 +1793,60 @@ fun ArBallCompassScreen(
                     onImportGpxKml = {
                         importGpxKmlLauncher.launch(arrayOf("*/*"))
                     },
+                    onExportBackup = {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        exportBackupLauncher.launch("ARBallCompass_Backup_$stamp.json")
+                    },
+                    onImportBackup = {
+                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
                     onDismiss = { showSettingsSheet = false }
+                )
+            }
+
+            if (showPanorama360Dialog) {
+                HorizonPanoramaDialog(
+                    cameraTrueAzimuthDeg = trueAzimuth,
+                    cameraFovDeg = detectedCameraFovDeg ?: settings.fovDegrees,
+                    markers = visibleCityMarkers,
+                    celestialSnapshot = celestialSnapshot,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onTrackMarker = { marker ->
+                        val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
+                        }
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
+                            "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                        )
+                    },
+                    onOpenInMaps = { marker ->
+                        val uri = Uri.parse(
+                            "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
+                        )
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    },
+                    onDismiss = { showPanorama360Dialog = false }
+                )
+            }
+
+            if (showDockCityLangPicker) {
+                LanguagePickerDialog(
+                    title = AppStrings.pick(settings.appLanguage, "City & Place Names Language (30)", "لغة أسماء المدن والمناطق (30 لغة)"),
+                    items = CityNameLanguage.entries.map { Triple(it.isoCode, it.nativeLabel, it.displayName) },
+                    selectedIsoCode = settings.cityNameLanguage.isoCode,
+                    appLang = settings.appLanguage,
+                    nightRed = nightRed,
+                    onSelectIso = { iso ->
+                        CityNameLanguage.entries.firstOrNull { it.isoCode == iso }?.let { chosen ->
+                            updateSettings(settings.copy(cityNameLanguage = chosen))
+                            statusMessage = "${chosen.nativeLabel} (${chosen.displayName})"
+                        }
+                    },
+                    onDismiss = { showDockCityLangPicker = false }
                 )
             }
 

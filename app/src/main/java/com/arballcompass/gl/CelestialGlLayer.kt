@@ -309,7 +309,7 @@ class CelestialGlLayer {
         canvas.drawCircle(76f, cy, 18f, sunOrb)
 
         val altInt = sun.altitudeDeg.roundToInt()
-        val title = if (lang == CityNameLanguage.ARABIC) "الشمس" else "SUN"
+        val title = com.arballcompass.geo.PlaceLocalization.localizeSpecialLabel("SUN", lang)
         val label = "$title  ${if (altInt >= 0) "+" else ""}$altInt°"
         val fm = text.fontMetrics
         canvas.drawText(label, 122f, cy - (fm.ascent + fm.descent) * 0.5f, text)
@@ -348,7 +348,7 @@ class CelestialGlLayer {
         canvas.drawCircle(85f, cy - 4f, 15f, moonCut)
 
         val pct = (moon.illuminationFraction * 100f).roundToInt()
-        val title = if (lang == CityNameLanguage.ARABIC) "القمر" else "MOON"
+        val title = com.arballcompass.geo.PlaceLocalization.localizeSpecialLabel("MOON", lang)
         val label = "$title  $pct%"
         val fm = text.fontMetrics
         canvas.drawText(label, 122f, cy - (fm.ascent + fm.descent) * 0.5f, text)
@@ -387,12 +387,9 @@ class CelestialGlLayer {
 
         val cy = top + 48f
         canvas.drawCircle(78f, cy, 15f, orb)
-        val title = when {
-            isSunrise && lang == CityNameLanguage.ARABIC -> "الشروق"
-            !isSunrise && lang == CityNameLanguage.ARABIC -> "الغروب"
-            isSunrise -> "SUNRISE"
-            else -> "SUNSET"
-        }
+        val key = if (isSunrise) "Sunrise" else "Sunset"
+        val title = com.arballcompass.geo.PlaceLocalization.localizeSpecialLabel(key, lang)
+            .let { if (lang == CityNameLanguage.ENGLISH) it.uppercase(java.util.Locale.US) else it }
         val fm = text.fontMetrics
         canvas.drawText("$title  $timeStr", 112f, cy - (fm.ascent + fm.descent) * 0.5f, text)
     }

@@ -381,6 +381,7 @@ object WorldCitiesDatabase {
             nameLower.contains(q) ||
                 countryLower.contains(q) ||
                 city.arabicName.contains(raw) ||
+                PlaceLocalization.matchesAnyLocalizedName(city.name, raw) ||
                 (aliasTarget != null && nameLower == aliasTarget)
         }.sortedWith(
             compareByDescending<CityLocation> {

@@ -21,7 +21,8 @@ object OnlinePlaceSearch {
         val country: String,
         val latitude: Double,
         val longitude: Double,
-        val arabicName: String = ""
+        val arabicName: String = "",
+        val localizedNames: Map<String, String> = emptyMap()
     ) {
         fun toCityLocation(): CityLocation = CityLocation(
             name = name,
@@ -29,15 +30,17 @@ object OnlinePlaceSearch {
             latitude = latitude,
             longitude = longitude,
             arabicName = arabicName,
-            category = PlaceCategory.CITY
+            category = PlaceCategory.CITY,
+            localizedNames = localizedNames
         )
     }
 
     private const val NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search"
-    private const val USER_AGENT = "ARBallCompass/1.4.0 (https://github.com/ammarmohammed79/AR-Ball-Compass)"
+    private const val USER_AGENT = "ARBallCompass/1.8.0 (https://github.com/ammarmohammed79/AR-Ball-Compass)"
 
     /**
-     * Performs a live OpenStreetMap Nominatim search. Must be called from Dispatchers.IO.
+     * Performs a live OpenStreetMap Nominatim search in any of the 30 supported languages.
+     * Must be called from Dispatchers.IO.
      */
     fun searchOnline(
         query: String,
@@ -48,7 +51,11 @@ object OnlinePlaceSearch {
         if (cleaned.length < 2) return@runCatching emptyList()
 
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
-        val langHeader = if (preferredLanguage == CityNameLanguage.ARABIC) "ar,en" else "en,ar"
+        val langHeader = if (preferredLanguage == CityNameLanguage.ENGLISH) {
+            "en"
+        } else {
+            "${preferredLanguage.isoCode},en"
+        }
         val urlStr = "$NOMINATIM_ENDPOINT?format=jsonv2&addressdetails=1&limit=${limit.coerceIn(1, 10)}&q=$encoded"
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -64,7 +71,11 @@ object OnlinePlaceSearch {
                 throw IllegalStateException("Search service returned HTTP $code")
             }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            parseNominatimJson(body, queryHasArabic = cleaned.any { it in '\u0600'..'\u06FF' })
+            parseNominatimJson(
+                json = body,
+                queryHasArabic = cleaned.any { it in '\u0600'..'\u06FF' },
+                preferredLanguage = preferredLanguage
+            )
         } finally {
             conn.disconnect()
         }
@@ -76,7 +87,8 @@ object OnlinePlaceSearch {
     @Suppress("UNCHECKED_CAST")
     fun parseNominatimJson(
         json: String,
-        queryHasArabic: Boolean = false
+        queryHasArabic: Boolean = false,
+        preferredLanguage: CityNameLanguage = CityNameLanguage.ENGLISH
     ): List<OnlinePlaceResult> {
         if (json.isBlank()) return emptyList()
         val parsed = MiniJsonParser(json).parseValue() as? List<*> ?: return emptyList()
@@ -115,6 +127,11 @@ object OnlinePlaceSearch {
             if (!seenKeys.add(dedupeKey)) continue
 
             val isArabicName = primaryName.any { it in '\u0600'..'\u06FF' }
+            val locMap = if (preferredLanguage != CityNameLanguage.ENGLISH) {
+                mapOf(preferredLanguage.isoCode to primaryName)
+            } else {
+                emptyMap()
+            }
             results.add(
                 OnlinePlaceResult(
                     name = primaryName,
@@ -122,7 +139,8 @@ object OnlinePlaceSearch {
                     country = country,
                     latitude = lat,
                     longitude = lon,
-                    arabicName = if (isArabicName || queryHasArabic) primaryName else ""
+                    arabicName = if (isArabicName || queryHasArabic) primaryName else "",
+                    localizedNames = locMap
                 )
             )
         }

@@ -134,7 +134,7 @@ private object OsmTileCache {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 6000
-                setRequestProperty("User-Agent", "ARBallCompass/1.5.0 (https://github.com/ammarmohammed79/AR-Ball-Compass)")
+                setRequestProperty("User-Agent", "ARBallCompass/${com.arballcompass.BuildConfig.VERSION_NAME} (https://github.com/ammarmohammed79/AR-Ball-Compass)")
             }
             try {
                 if (conn.responseCode in 200..299) {
@@ -150,9 +150,7 @@ private object OsmTileCache {
 }
 
 /**
- * #7 Interactive Map Picker powered by native Compose OpenStreetMap Slippy Tiles.
- * Shows live GPS position, live rotating Camera FOV cone, all saved waypoints (category colors),
- * tracked cities, and active route line — tap anywhere on the map to drop a pin and Track, Save, or Route!
+ * Interactive Map Picker + Geodesic Distance & Area Ruler (m², ha, Iraqi Donum 2,500 m², Acres).
  */
 @Composable
 fun InteractiveMapPickerDialog(
@@ -172,10 +170,14 @@ fun InteractiveMapPickerDialog(
     val ink = if (nightRed) NightRedInk else InkPrimary
     val muted = if (nightRed) NightRedInkMuted else InkSecondary
     val accent = MaterialTheme.colorScheme.primary
+    val borderCol = if (nightRed) NightRedBorder else LightBorderSubtle
 
     var centerLat by remember { mutableDoubleStateOf(if (location.hasFix) location.latitude else 33.3152) }
     var centerLon by remember { mutableDoubleStateOf(if (location.hasFix) location.longitude else 44.3661) }
-    var zoom by remember { mutableIntStateOf(if (location.hasFix) 13 else 6) }
+    var zoom by remember { mutableIntStateOf(if (location.hasFix) 14 else 6) }
+    var rulerMode by remember { mutableStateOf(false) }
+    var closeRulerPolygon by remember { mutableStateOf(true) }
+    var rulerPoints by remember { mutableStateOf<List<com.arballcompass.geo.V180ProMath.LatLon>>(emptyList()) }
     var pickedLatLon by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var pinName by remember { mutableStateOf(AppStrings.pick(appLang, "Map Pin", "نقطة خريطة")) }
     var pinCategory by remember { mutableStateOf(WaypointCategory.GENERAL) }
@@ -186,7 +188,6 @@ fun InteractiveMapPickerDialog(
     val (centerTileX, centerTileY) = NavigationExtrasMath.latLonToTileXY(centerLat, centerLon, zoom)
     val maxTile = (1 shl zoom)
 
-    // Pre-fetch visible OpenStreetMap tiles asynchronously
     LaunchedEffect(zoom, centerTileX.roundToInt(), centerTileY.roundToInt(), canvasSize) {
         if (canvasSize.width <= 1 || canvasSize.height <= 1) return@LaunchedEffect
         val halfCols = (canvasSize.width / tilePx / 2f).toInt() + 1
@@ -220,8 +221,9 @@ fun InteractiveMapPickerDialog(
                 .fillMaxWidth(0.95f)
                 .clip(RoundedCornerShape(22.dp))
                 .background(bg)
-                .border(1.2.dp, if (nightRed) NightRedBorder else LightBorderSubtle, RoundedCornerShape(22.dp))
-                .padding(14.dp),
+                .border(1.2.dp, borderCol, RoundedCornerShape(22.dp))
+                .padding(14.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -229,15 +231,23 @@ fun InteractiveMapPickerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = AppStrings.pick(appLang, "Interactive Map Picker", "اختيار موقع من الخريطة"),
+                        text = if (rulerMode) {
+                            AppStrings.pick(appLang, "Ruler & Area", "المسطرة وقياس المساحة")
+                        } else {
+                            AppStrings.pick(appLang, "Interactive Map Picker", "اختيار موقع من الخريطة")
+                        },
                         color = ink,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = AppStrings.pick(appLang, "Drag to pan • Tap map to drop target pin", "اسحب للتحريك • اضغط على الخريطة لإسقاط دبوس"),
+                        text = if (rulerMode) {
+                            AppStrings.pick(appLang, "Tap corners to measure distance & land area (m², ha, Donum, ac)", "اضغط زوايا الأرض لقياس المسافة والمساحة (م²، هكتار، دونم، فدان)")
+                        } else {
+                            AppStrings.pick(appLang, "Drag to pan • Tap map to drop target pin", "اسحب للتحريك • اضغط على الخريطة لإسقاط دبوس")
+                        },
                         color = muted,
                         fontSize = 11.sp
                     )
@@ -247,14 +257,44 @@ fun InteractiveMapPickerDialog(
                 }
             }
 
+            // Mode Switcher: Drop Pin vs Ruler & Area
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    false to AppStrings.pick(appLang, "Drop Pin", "إسقاط دبوس"),
+                    true to AppStrings.pick(appLang, "Ruler & Area", "مسطرة ومساحة")
+                ).forEach { (isRuler, label) ->
+                    val sel = rulerMode == isRuler
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) accent else softBg)
+                            .border(1.dp, if (sel) accent else borderCol, RoundedCornerShape(10.dp))
+                            .clickable { rulerMode = isRuler }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (sel) Color.White else ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             // Interactive OSM Canvas
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
+                    .height(325.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (nightRed) Color(0xFF1A0909) else Color(0xFFE8EEF5))
-                    .border(1.dp, if (nightRed) NightRedBorder else LightBorderSubtle, RoundedCornerShape(16.dp))
+                    .border(1.dp, borderCol, RoundedCornerShape(16.dp))
                     .onSizeChanged { canvasSize = it }
                     .pointerInput(zoom) {
                         detectTransformGestures { _, pan, gestureZoom, _ ->
@@ -264,17 +304,22 @@ fun InteractiveMapPickerDialog(
                             val (nLat, nLon) = NavigationExtrasMath.tileXYToLatLon(newTx, newTy, zoom)
                             centerLat = nLat
                             centerLon = nLon
-                            if (gestureZoom > 1.28f && zoom < 17) zoom++
+                            if (gestureZoom > 1.28f && zoom < 18) zoom++
                             else if (gestureZoom < 0.76f && zoom > 3) zoom--
                         }
                     }
-                    .pointerInput(zoom, centerLat, centerLon, canvasSize) {
+                    .pointerInput(zoom, centerLat, centerLon, canvasSize, rulerMode) {
                         detectTapGestures { offset ->
                             val (tx, ty) = NavigationExtrasMath.latLonToTileXY(centerLat, centerLon, zoom)
                             val tapTx = tx + (offset.x - canvasSize.width * 0.5f) / tilePx
                             val tapTy = (ty + (offset.y - canvasSize.height * 0.5f) / tilePx)
                                 .coerceIn(0.01, (1 shl zoom) - 0.01)
-                            pickedLatLon = NavigationExtrasMath.tileXYToLatLon(tapTx, tapTy, zoom)
+                            val (lat, lon) = NavigationExtrasMath.tileXYToLatLon(tapTx, tapTy, zoom)
+                            if (rulerMode) {
+                                rulerPoints = rulerPoints + com.arballcompass.geo.V180ProMath.LatLon(lat, lon)
+                            } else {
+                                pickedLatLon = lat to lon
+                            }
                         }
                     }
             ) {
@@ -295,7 +340,6 @@ fun InteractiveMapPickerDialog(
                         )
                     }
 
-                    // Draw OSM tiles (or subtle coordinate grid when offline)
                     val cxTile = floor(cTx).toInt()
                     val cyTile = floor(cTy).toInt()
                     val halfCols = (w / tilePx / 2f).toInt() + 1
@@ -372,16 +416,43 @@ fun InteractiveMapPickerDialog(
                         drawCircle(Color(0xFF0284C7), radius = 5.dp.toPx(), center = u)
                     }
 
-                    // Draw newly dropped target pin
-                    pickedLatLon?.let { (pLat, pLon) ->
-                        val p = latLonToScreen(pLat, pLon)
-                        if (location.hasFix) {
-                            val u = latLonToScreen(location.latitude, location.longitude)
-                            drawLine(Color(0xFFE11D48), u, p, strokeWidth = 2.5.dp.toPx())
+                    // Draw Ruler / Area Polygon Overlay
+                    if (rulerPoints.isNotEmpty()) {
+                        val screenPts = rulerPoints.map { latLonToScreen(it.latitude, it.longitude) }
+                        if (closeRulerPolygon && screenPts.size >= 3) {
+                            val poly = Path().apply {
+                                moveTo(screenPts.first().x, screenPts.first().y)
+                                for (i in 1 until screenPts.size) {
+                                    lineTo(screenPts[i].x, screenPts[i].y)
+                                }
+                                close()
+                            }
+                            drawPath(poly, color = Color(0x38059669))
                         }
-                        drawCircle(Color(0x38E11D48), radius = 16.dp.toPx(), center = p)
-                        drawCircle(Color.White, radius = 8.dp.toPx(), center = p)
-                        drawCircle(Color(0xFFE11D48), radius = 6.dp.toPx(), center = p)
+                        for (i in 0 until screenPts.lastIndex) {
+                            drawLine(Color(0xFF059669), screenPts[i], screenPts[i + 1], strokeWidth = 3.dp.toPx())
+                        }
+                        if (closeRulerPolygon && screenPts.size >= 3) {
+                            drawLine(Color(0xFF059669), screenPts.last(), screenPts.first(), strokeWidth = 2.5.dp.toPx())
+                        }
+                        screenPts.forEachIndexed { idx, p ->
+                            drawCircle(Color.White, radius = 7.dp.toPx(), center = p)
+                            drawCircle(if (idx == 0) Color(0xFFD97706) else Color(0xFF059669), radius = 5.dp.toPx(), center = p)
+                        }
+                    }
+
+                    // Draw newly dropped target pin (Pin Mode)
+                    if (!rulerMode) {
+                        pickedLatLon?.let { (pLat, pLon) ->
+                            val p = latLonToScreen(pLat, pLon)
+                            if (location.hasFix) {
+                                val u = latLonToScreen(location.latitude, location.longitude)
+                                drawLine(Color(0xFFE11D48), u, p, strokeWidth = 2.5.dp.toPx())
+                            }
+                            drawCircle(Color(0x38E11D48), radius = 16.dp.toPx(), center = p)
+                            drawCircle(Color.White, radius = 8.dp.toPx(), center = p)
+                            drawCircle(Color(0xFFE11D48), radius = 6.dp.toPx(), center = p)
+                        }
                     }
                 }
 
@@ -392,13 +463,13 @@ fun InteractiveMapPickerDialog(
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    MapMiniIconBtn(Icons.Rounded.Add, "Zoom In", nightRed) { if (zoom < 17) zoom++ }
+                    MapMiniIconBtn(Icons.Rounded.Add, "Zoom In", nightRed) { if (zoom < 18) zoom++ }
                     MapMiniIconBtn(Icons.Rounded.Remove, "Zoom Out", nightRed) { if (zoom > 3) zoom-- }
                     if (location.hasFix) {
                         MapMiniIconBtn(Icons.Rounded.MyLocation, "Center GPS", nightRed) {
                             centerLat = location.latitude
                             centerLon = location.longitude
-                            if (zoom < 14) zoom = 14
+                            if (zoom < 15) zoom = 15
                         }
                     }
                 }
@@ -416,100 +487,247 @@ fun InteractiveMapPickerDialog(
                 }
             }
 
-            // Selected pin info + Name + Category + Actions
-            val picked = pickedLatLon
-            if (picked != null) {
-                val (pLat, pLon) = picked
-                val summary = if (location.hasFix) {
-                    val d = GeoMath.distanceKm(location.latitude, location.longitude, pLat, pLon)
-                    val b = GeoMath.initialBearingDeg(location.latitude, location.longitude, pLat, pLon)
-                    "${GeoMath.formatHeading(b, settings.angleUnit)} • ${GeoMath.formatDistance(d, settings.distanceUnit)} • ${String.format(Locale.US, "%.4f°, %.4f°", pLat, pLon)}"
-                } else {
-                    String.format(Locale.US, "%.5f°, %.5f°", pLat, pLon)
-                }
-                Text(summary, color = accent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-
-                OutlinedTextField(
-                    value = pinName,
-                    onValueChange = { pinName = it },
-                    label = { Text(AppStrings.pick(appLang, "Pin Label", "اسم النقطة"), fontSize = 12.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+            if (rulerMode) {
+                // #2 Map Distance & Land Area Ruler Readout
+                val totalDistM = com.arballcompass.geo.V180ProMath.computePathDistanceMeters(
+                    rulerPoints,
+                    closePolygon = closeRulerPolygon && rulerPoints.size >= 3
                 )
-
-                WaypointCategoryPickerRow(
-                    selected = pinCategory,
-                    appLang = appLang,
-                    nightRed = nightRed,
-                    onSelect = { pinCategory = it }
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                val area = com.arballcompass.geo.V180ProMath.computeAreaBreakdown(rulerPoints)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(softBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            val clean = pinName.trim().ifBlank { "Map Pin" }
-                            onTrackPoint(CityLocation(name = clean, country = "Map", latitude = pLat, longitude = pLon))
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(AppStrings.pick(appLang, "Red Line", "خط أحمر"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            text = "${AppStrings.pick(appLang, "Distance", "المسافة")}: ${GeoMath.formatDistance(totalDistM / 1000.0, settings.distanceUnit)}",
+                            color = ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "${rulerPoints.size} pts",
+                            color = muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val clean = pinName.trim().ifBlank { "Map Pin" }
-                            onSaveWaypoint(
-                                CustomWaypoint(
-                                    id = UUID.randomUUID().toString(),
-                                    name = clean,
-                                    latitude = pLat,
-                                    longitude = pLon,
-                                    category = pinCategory
+
+                    if (rulerPoints.size >= 3 && closeRulerPolygon) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = com.arballcompass.geo.V180ProMath.formatMetricArea(area.squareMeters),
+                                    color = if (nightRed) NightRedInk else Color(0xFF059669),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = FontFamily.Monospace
                                 )
-                            )
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(AppStrings.pick(appLang, "Save Pin", "حفظ نقطة"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(
+                                    text = String.format(Locale.US, "%.3f ha  •  %.3f ac", area.hectares, area.acres),
+                                    color = muted,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "${com.arballcompass.geo.V180ProMath.formatDonum(area.iraqiDonums)} ${AppStrings.pick(appLang, "Donum", "دونم")}",
+                                    color = accent,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = AppStrings.pick(appLang, "Iraqi (2,500 m²)", "عراقي (2500 م²)"),
+                                    color = muted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = AppStrings.pick(
+                                appLang,
+                                "Tap 2+ points for distance, or 3+ corners for closed land area (m², ha, Donum, Acres).",
+                                "اضغط نقطتين لقياس المسافة، أو 3 زوايا فأكثر لحساب المساحة (م²، هكتار، دونم، فدان)."
+                            ),
+                            color = muted,
+                            fontSize = 11.sp
+                        )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val clean = pinName.trim().ifBlank { "Map Stop" }
-                            onAddRouteStop(
-                                RouteStop(
-                                    id = UUID.randomUUID().toString(),
-                                    name = clean,
-                                    latitude = pLat,
-                                    longitude = pLon
-                                )
-                            )
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(AppStrings.pick(appLang, "+ Route", "+ مسار"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        OutlinedButton(
+                            onClick = { if (rulerPoints.isNotEmpty()) rulerPoints = rulerPoints.dropLast(1) },
+                            enabled = rulerPoints.isNotEmpty(),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(AppStrings.pick(appLang, "Undo", "تراجع"), fontSize = 11.sp, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { closeRulerPolygon = !closeRulerPolygon },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (closeRulerPolygon) AppStrings.pick(appLang, "Area ON", "مساحة ✓")
+                                else AppStrings.pick(appLang, "Line Only", "خط فقط"),
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { rulerPoints = emptyList() },
+                            enabled = rulerPoints.isNotEmpty(),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(AppStrings.pick(appLang, "Clear", "مسح"), fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+
+                    if (rulerPoints.size >= 3) {
+                        Button(
+                            onClick = {
+                                val cLat = rulerPoints.map { it.latitude }.average()
+                                val cLon = rulerPoints.map { it.longitude }.average()
+                                val label = "${AppStrings.pick(appLang, "Plot", "أرض")} (${com.arballcompass.geo.V180ProMath.formatDonum(area.iraqiDonums)} ${AppStrings.pick(appLang, "Donum", "دونم")})"
+                                onSaveWaypoint(
+                                    CustomWaypoint(
+                                        id = UUID.randomUUID().toString(),
+                                        name = label,
+                                        latitude = cLat,
+                                        longitude = cLon,
+                                        category = WaypointCategory.WORK
+                                    )
+                                )
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                AppStrings.pick(appLang, "Save Land Center as Waypoint", "حفظ مركز الأرض كنقطة"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             } else {
-                Text(
-                    text = AppStrings.pick(
-                        appLang,
-                        "Tap anywhere on the map above to drop a pin and project a straight red AR line or add it to your route.",
-                        "اضغط على أي مكان في الخريطة أعلاه لإسقاط دبوس وتتبع اتجاهه بالخط الأحمر أو إضافته لمسارك."
-                    ),
-                    color = muted,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                )
+                // Selected pin info + Name + Category + Actions
+                val picked = pickedLatLon
+                if (picked != null) {
+                    val (pLat, pLon) = picked
+                    val summary = if (location.hasFix) {
+                        val d = GeoMath.distanceKm(location.latitude, location.longitude, pLat, pLon)
+                        val b = GeoMath.initialBearingDeg(location.latitude, location.longitude, pLat, pLon)
+                        "${GeoMath.formatHeading(b, settings.angleUnit)} • ${GeoMath.formatDistance(d, settings.distanceUnit)} • ${com.arballcompass.geo.ProCoordinatesMath.formatSingleLine(pLat, pLon, settings.coordinateFormat)}"
+                    } else {
+                        com.arballcompass.geo.ProCoordinatesMath.formatSingleLine(pLat, pLon, settings.coordinateFormat)
+                    }
+                    Text(summary, color = accent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+
+                    OutlinedTextField(
+                        value = pinName,
+                        onValueChange = { pinName = it },
+                        label = { Text(AppStrings.pick(appLang, "Pin Label", "اسم النقطة"), fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    WaypointCategoryPickerRow(
+                        selected = pinCategory,
+                        appLang = appLang,
+                        nightRed = nightRed,
+                        onSelect = { pinCategory = it }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val clean = pinName.trim().ifBlank { "Map Pin" }
+                                onTrackPoint(CityLocation(name = clean, country = "Map", latitude = pLat, longitude = pLon))
+                                onDismiss()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(AppStrings.pick(appLang, "Red Line", "خط أحمر"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val clean = pinName.trim().ifBlank { "Map Pin" }
+                                onSaveWaypoint(
+                                    CustomWaypoint(
+                                        id = UUID.randomUUID().toString(),
+                                        name = clean,
+                                        latitude = pLat,
+                                        longitude = pLon,
+                                        category = pinCategory
+                                    )
+                                )
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(AppStrings.pick(appLang, "Save Pin", "حفظ نقطة"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val clean = pinName.trim().ifBlank { "Map Stop" }
+                                onAddRouteStop(
+                                    RouteStop(
+                                        id = UUID.randomUUID().toString(),
+                                        name = clean,
+                                        latitude = pLat,
+                                        longitude = pLon
+                                    )
+                                )
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(AppStrings.pick(appLang, "+ Route", "+ مسار"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = AppStrings.pick(
+                            appLang,
+                            "Tap anywhere on the map above to drop a pin and project a straight red AR line or add it to your route.",
+                            "اضغط على أي مكان في الخريطة أعلاه لإسقاط دبوس وتتبع اتجاهه بالخط الأحمر أو إضافته لمسارك."
+                        ),
+                        color = muted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    )
+                }
             }
         }
     }

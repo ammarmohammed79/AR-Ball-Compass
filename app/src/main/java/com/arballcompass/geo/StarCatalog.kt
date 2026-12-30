@@ -19,7 +19,7 @@ object StarCatalog {
         val isPolaris: Boolean = false
     ) {
         fun displayName(language: CityNameLanguage): String =
-            if (language == CityNameLanguage.ARABIC && arabicName.isNotBlank()) arabicName else name
+            PlaceLocalization.localizeStar(name, arabicName, language)
     }
 
     data class ResolvedStar(

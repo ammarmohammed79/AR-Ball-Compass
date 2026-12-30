@@ -325,15 +325,18 @@ object OrientationMath {
         }
         val absVal = abs(value)
         return when (format) {
-            CoordinateFormat.DECIMAL -> {
-                String.format(Locale.US, "%.5f° %s", absVal, hemisphere)
-            }
             CoordinateFormat.DMS -> {
                 val deg = absVal.toInt()
                 val minFull = (absVal - deg) * 60.0
                 val min = minFull.toInt()
                 val sec = (minFull - min) * 60.0
                 String.format(Locale.US, "%d°%02d'%04.1f\"%s", deg, min, sec, hemisphere)
+            }
+            CoordinateFormat.DECIMAL,
+            CoordinateFormat.UTM,
+            CoordinateFormat.MGRS,
+            CoordinateFormat.PLUS_CODE -> {
+                String.format(Locale.US, "%.5f° %s", absVal, hemisphere)
             }
         }
     }

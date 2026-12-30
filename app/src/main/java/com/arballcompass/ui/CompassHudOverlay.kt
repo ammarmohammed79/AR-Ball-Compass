@@ -65,6 +65,9 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.PanoramaHorizontal
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
@@ -290,6 +293,14 @@ fun CompassHudOverlay(
             textShadow = hudTextShadow,
             modifier = Modifier.align(Alignment.Center)
         )
+
+        // #7 Visual AR Stadia Rangefinder Bracket Overlay (No GPS needed)
+        if (dockV160.showStadiaPanel) {
+            StadiaRangefinderOverlay(
+                spanFraction = dockV160.stadiaSpanFraction,
+                nightRed = nightRed
+            )
+        }
 
         // 2. Off-Screen Target Direction Arrows (Left / Right screen edges)
         if (settings.showOffScreenArrows && uiState.location.hasFix) {
@@ -650,6 +661,38 @@ fun CompassHudOverlay(
                     onClose = dockV160.onCloseActivePanel
                 )
             }
+            if (dockV160.showProfilesPanel) {
+                SmartProfilesPanel(
+                    activeProfile = settings.activeProfile,
+                    appLang = appLang,
+                    nightRed = nightRed,
+                    onSelectProfile = dockV160.onSelectProfile,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showBarometerPanel) {
+                BarometerPanel(
+                    uiState = uiState,
+                    settings = settings,
+                    pressureHistory = dockV160.pressureHistory,
+                    appLang = appLang,
+                    nightRed = nightRed,
+                    onUpdateQnh = dockV160.onUpdateBaroQnh,
+                    onSyncQnhToGps = dockV160.onSyncBaroQnhToGps,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showStadiaPanel) {
+                StadiaRangefinderPanel(
+                    verticalFovDeg = uiState.detectedCameraFovDeg ?: settings.fovDegrees,
+                    zoomRatio = zoomRatio,
+                    spanFraction = dockV160.stadiaSpanFraction,
+                    onSpanFractionChanged = dockV160.onStadiaSpanChanged,
+                    appLang = appLang,
+                    nightRed = nightRed,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
 
             // Middle dock row: Mini 360° Polar Radar (left) + Smart Customizable Quick AR Tools (right)
             val enabledTools = settings.enabledQuickTools
@@ -665,6 +708,38 @@ fun CompassHudOverlay(
                     active = dockV160.showBallStylePanel,
                     activeColor = if (nightRed) NightRedInk else accent,
                     onClick = dockV160.onToggleBallStylePanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PROFILES,
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = AppStrings.pick(appLang, "Profiles", "الأوضاع"),
+                    active = dockV160.showProfilesPanel || settings.activeProfile != null,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
+                    onClick = dockV160.onToggleProfilesPanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PANORAMA_360,
+                    icon = Icons.Rounded.PanoramaHorizontal,
+                    label = AppStrings.pick(appLang, "360° Strip", "شريط 360°"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = dockV160.onOpenPanorama360
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.BAROMETER,
+                    icon = Icons.Rounded.Speed,
+                    label = uiState.pressureHpa?.let { "${it.roundToInt()}hPa" } ?: AppStrings.pick(appLang, "Barometer", "الضغط"),
+                    active = dockV160.showBarometerPanel,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0EA5E9),
+                    onClick = dockV160.onToggleBarometerPanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.STADIA_RANGE,
+                    icon = Icons.Rounded.Height,
+                    label = AppStrings.pick(appLang, "Rangefinder", "مسافة"),
+                    active = dockV160.showStadiaPanel,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
+                    onClick = dockV160.onToggleStadiaPanel
                 ),
                 QuickDockItemSpec(
                     tool = QuickTool.HIGH_CONTRAST,
@@ -757,8 +832,8 @@ fun CompassHudOverlay(
                 QuickDockItemSpec(
                     tool = QuickTool.CITY_LANG,
                     icon = Icons.Rounded.Translate,
-                    label = if (settings.cityNameLanguage == CityNameLanguage.ARABIC) "عربي" else "EN",
-                    active = settings.cityNameLanguage == CityNameLanguage.ARABIC,
+                    label = settings.cityNameLanguage.isoCode.uppercase(Locale.US).take(5),
+                    active = settings.cityNameLanguage != CityNameLanguage.ENGLISH,
                     activeColor = if (nightRed) NightRedInk else accent,
                     onClick = dockV160.onToggleCityLang
                 ),
@@ -1242,12 +1317,24 @@ private fun TopLeftUnifiedTelemetry(
                 )
             )
 
+            val altBase = if (loc.hasFix) {
+                "ALT ${OrientationMath.formatAltitude(loc.altitudeMeters, settings.altitudeUnit)}"
+            } else if (uiState.pressureHpa != null) {
+                val baroAlt = com.arballcompass.geo.V180ProMath.pressureToAltitudeMeters(
+                    uiState.pressureHpa.toDouble(),
+                    settings.baroSeaLevelQnhHpa.toDouble()
+                )
+                "BARO ${OrientationMath.formatAltitude(baroAlt, settings.altitudeUnit)}"
+            } else {
+                "ALT --"
+            }
+            val baroSuffix = if (settings.showBaroInTelemetry && uiState.pressureHpa != null) {
+                String.format(Locale.US, "  •  %.1f hPa", uiState.pressureHpa)
+            } else {
+                ""
+            }
             Text(
-                text = if (loc.hasFix) {
-                    "ALT ${OrientationMath.formatAltitude(loc.altitudeMeters, settings.altitudeUnit)}"
-                } else {
-                    "ALT --"
-                },
+                text = "$altBase$baroSuffix",
                 style = TextStyle(
                     color = primaryColor,
                     fontSize = TopHudUniformFontSize,
@@ -1258,26 +1345,23 @@ private fun TopLeftUnifiedTelemetry(
             )
 
             if (loc.hasFix) {
-                Text(
-                    text = OrientationMath.formatCoordinate(loc.latitude, true, settings.coordinateFormat),
-                    style = TextStyle(
-                        color = secondaryColor,
-                        fontSize = TopHudUniformFontSize,
-                        fontWeight = telemetryWeight,
-                        fontFamily = FontFamily.Monospace,
-                        shadow = shadow
-                    )
+                val coordLines = com.arballcompass.geo.ProCoordinatesMath.formatForHud(
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
+                    format = settings.coordinateFormat
                 )
-                Text(
-                    text = OrientationMath.formatCoordinate(loc.longitude, false, settings.coordinateFormat),
-                    style = TextStyle(
-                        color = secondaryColor,
-                        fontSize = TopHudUniformFontSize,
-                        fontWeight = telemetryWeight,
-                        fontFamily = FontFamily.Monospace,
-                        shadow = shadow
+                coordLines.forEach { coordLine ->
+                    Text(
+                        text = coordLine,
+                        style = TextStyle(
+                            color = secondaryColor,
+                            fontSize = TopHudUniformFontSize,
+                            fontWeight = telemetryWeight,
+                            fontFamily = FontFamily.Monospace,
+                            shadow = shadow
+                        )
                     )
-                )
+                }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(

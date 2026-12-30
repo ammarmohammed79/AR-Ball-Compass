@@ -127,7 +127,12 @@ class SettingsRepository(context: Context) {
             pinnedQuickTools = deserializePinnedQuickTools(prefs.getString(KEY_PINNED_QUICK_TOOLS, null), quickToolsVersion),
             compactDockWithMore = prefs.getBoolean(KEY_COMPACT_DOCK, true),
             parkedCarLocation = deserializeParkedCar(prefs.getString(KEY_PARKED_CAR, null)),
-            customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]"))
+            customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]")),
+            baroSeaLevelQnhHpa = prefs.getFloat(KEY_BARO_QNH, 1013.25f).coerceIn(870f, 1085f),
+            showBaroInTelemetry = prefs.getBoolean(KEY_SHOW_BARO_TELEMETRY, true),
+            activeProfile = prefs.getString(KEY_ACTIVE_PROFILE, null)?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { com.arballcompass.model.CompassProfile.valueOf(raw) }.getOrNull()
+            }
         )
     }
 
@@ -187,6 +192,9 @@ class SettingsRepository(context: Context) {
             .putString(KEY_PARKED_CAR, serializeParkedCar(settings.parkedCarLocation))
             .putInt(KEY_QUICK_TOOLS_VERSION, CURRENT_QUICK_TOOLS_VERSION)
             .putString(KEY_CUSTOM_WAYPOINTS, serializeWaypoints(settings.customWaypoints))
+            .putFloat(KEY_BARO_QNH, settings.baroSeaLevelQnhHpa)
+            .putBoolean(KEY_SHOW_BARO_TELEMETRY, settings.showBaroInTelemetry)
+            .putString(KEY_ACTIVE_PROFILE, settings.activeProfile?.name ?: "")
             .apply()
     }
 
@@ -231,8 +239,14 @@ class SettingsRepository(context: Context) {
                 QuickTool.TRIP_STATS
             ).forEach { parsed.add(it) }
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 5) {
             parsed.add(QuickTool.BALL_STYLE)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.BAROMETER)
+            parsed.add(QuickTool.PANORAMA_360)
+            parsed.add(QuickTool.STADIA_RANGE)
+            parsed.add(QuickTool.PROFILES)
         }
         return parsed
     }
@@ -243,8 +257,12 @@ class SettingsRepository(context: Context) {
         val parsed = raw.split(",")
             .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
             .toCollection(LinkedHashSet())
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 5) {
             parsed.add(QuickTool.BALL_STYLE)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.PROFILES)
+            parsed.add(QuickTool.PANORAMA_360)
         }
         return if (parsed.isEmpty()) QuickTool.defaultPinned else parsed
     }
@@ -329,6 +347,11 @@ class SettingsRepository(context: Context) {
                     put("peak", c.isPeak)
                     if (c.arabicName.isNotBlank()) put("ar", c.arabicName)
                     put("cat", c.category.name)
+                    if (c.localizedNames.isNotEmpty()) {
+                        val locObj = JSONObject()
+                        c.localizedNames.forEach { (k, v) -> locObj.put(k, v) }
+                        put("loc", locObj)
+                    }
                 }
             )
         }
@@ -346,6 +369,17 @@ class SettingsRepository(context: Context) {
                     val cat = runCatching {
                         PlaceCategory.valueOf(obj.optString("cat", if (isPeak) PlaceCategory.PEAK.name else PlaceCategory.CITY.name))
                     }.getOrDefault(if (isPeak) PlaceCategory.PEAK else PlaceCategory.CITY)
+                    val locMap = buildMap<String, String> {
+                        val locObj = obj.optJSONObject("loc")
+                        if (locObj != null) {
+                            val keys = locObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = locObj.optString(k, "")
+                                if (v.isNotBlank()) put(k, v)
+                            }
+                        }
+                    }
                     add(
                         CityLocation(
                             name = obj.getString("name"),
@@ -355,7 +389,8 @@ class SettingsRepository(context: Context) {
                             elevationMeters = if (obj.has("elev")) obj.getInt("elev") else null,
                             isPeak = isPeak,
                             arabicName = obj.optString("ar", ""),
-                            category = cat
+                            category = cat,
+                            localizedNames = locMap
                         )
                     )
                 }
@@ -407,7 +442,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 5
+        const val CURRENT_QUICK_TOOLS_VERSION = 6
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -462,5 +497,8 @@ class SettingsRepository(context: Context) {
         const val KEY_PARKED_CAR = "parked_car_location"
         const val KEY_QUICK_TOOLS_VERSION = "enabled_quick_tools_version"
         const val KEY_CUSTOM_WAYPOINTS = "custom_waypoints"
+        const val KEY_BARO_QNH = "baro_sea_level_qnh_hpa"
+        const val KEY_SHOW_BARO_TELEMETRY = "show_baro_in_telemetry"
+        const val KEY_ACTIVE_PROFILE = "active_compass_profile"
     }
 }

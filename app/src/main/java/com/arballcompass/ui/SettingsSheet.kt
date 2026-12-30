@@ -129,6 +129,8 @@ fun SettingsSheet(
     onOpenMapPicker: () -> Unit = {},
     onExportGpx: () -> Unit,
     onImportGpxKml: () -> Unit,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -150,6 +152,8 @@ fun SettingsSheet(
     var isSearchingOnline by remember { mutableStateOf(false) }
     var onlineResults by remember { mutableStateOf<List<OnlinePlaceSearch.OnlinePlaceResult>>(emptyList()) }
     var onlineSearchError by remember { mutableStateOf<String?>(null) }
+    var showAppLangPicker by remember { mutableStateOf(false) }
+    var showCityLangPicker by remember { mutableStateOf(false) }
 
     val offlineSuggestions = remember(cityQuery, settings.trackedCities) {
         val trackedNames = settings.trackedCities.map { it.name.lowercase(Locale.US) }.toSet()
@@ -253,15 +257,20 @@ fun SettingsSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Header
+            // Header (auto-synced with BuildConfig.VERSION_NAME on every release)
+            val headerVer = BuildConfig.VERSION_NAME
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = AppStrings.pick(appLang, "Compass Settings • v1.5.0", "إعدادات البوصلة • v1.5.0"),
+                        text = AppStrings.pick(
+                            appLang,
+                            "Compass Settings • v$headerVer",
+                            "إعدادات البوصلة • v$headerVer"
+                        ),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = ink
@@ -269,8 +278,8 @@ fun SettingsSheet(
                     Text(
                         text = AppStrings.pick(
                             appLang,
-                            "North mode, cities language, AR layers, GPX & tools",
-                            "الشمال، لغة المدن، طبقات الواقع المعزز، GPX والأدوات"
+                            "North mode, 30 languages, AR layers, GPX & pro tools",
+                            "الشمال، 30 لغة، طبقات الواقع المعزز، GPX والأدوات"
                         ),
                         fontSize = 12.sp,
                         color = inkSub
@@ -280,6 +289,39 @@ fun SettingsSheet(
                     Icon(Icons.Rounded.Close, contentDescription = "Close Settings", tint = inkSub)
                 }
             }
+
+            // #8 One-Tap Smart Profiles Strip
+            SettingsSectionHeader(AppStrings.pick(appLang, "Smart Profiles", "الأوضاع الذكية الجاهزة"), inkSub)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.arballcompass.model.CompassProfile.entries.forEach { profile ->
+                    val sel = settings.activeProfile == profile
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(10.dp))
+                            .clickable {
+                                onSettingsChanged(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
+                            }
+                            .padding(horizontal = 4.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppStrings.pick(appLang, profile.displayName, profile.arabicName),
+                            color = if (sel) ink else inkSub,
+                            fontSize = 10.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = dividerColor)
 
             // SECTION 1: North Reference
             SettingsSectionHeader(AppStrings.pick(appLang, "NORTH REFERENCE", "مرجع الشمال"), inkSub)
@@ -339,21 +381,42 @@ fun SettingsSheet(
 
             HorizontalDivider(color = dividerColor)
 
-            // SECTION 2: Horizon Cities & Mountain Peaks + Arabic/English City Names
+            // SECTION 2: Horizon Cities & Mountain Peaks + 30-Language Place Names Picker
             SettingsSectionHeader(AppStrings.pick(appLang, "HORIZON CITIES & PEAKS", "مدن الأفق والقمم الجبلية"), inkSub)
 
-            SegmentedOptionRow(
-                label = AppStrings.pick(appLang, "City & Peak Labels Language", "لغة أسماء المدن والقمم"),
-                options = CityNameLanguage.entries.map { it.nativeLabel },
-                selectedIndex = CityNameLanguage.entries.indexOf(settings.cityNameLanguage),
-                cardSoft = cardSoft,
-                borderDefault = dividerColor,
-                ink = ink,
-                inkSub = inkSub,
-                onSelected = { idx ->
-                    onSettingsChanged(settings.copy(cityNameLanguage = CityNameLanguage.entries[idx]))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardSoft)
+                    .border(1.dp, dividerColor, RoundedCornerShape(12.dp))
+                    .clickable { showCityLangPicker = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = AppStrings.pick(appLang, "City & Place Names Language (30)", "لغة أسماء المدن والمناطق (30 لغة)"),
+                        color = ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${settings.cityNameLanguage.nativeLabel} • ${settings.cityNameLanguage.displayName}",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-            )
+                Text(
+                    text = settings.cityNameLanguage.isoCode.uppercase(Locale.US),
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
 
             SettingsToggleRow(
                 title = AppStrings.pick(appLang, "Show Horizon Cities", "إظهار مدن الأفق"),
@@ -994,18 +1057,39 @@ fun SettingsSheet(
                 onCheckedChange = { onSettingsChanged(settings.copy(highContrastMode = it)) }
             )
 
-            SegmentedOptionRow(
-                label = AppStrings.pick(appLang, "App Interface Language", "لغة واجهة التطبيق"),
-                options = AppLanguage.entries.map { it.nativeLabel },
-                selectedIndex = AppLanguage.entries.indexOf(settings.appLanguage),
-                cardSoft = cardSoft,
-                borderDefault = dividerColor,
-                ink = ink,
-                inkSub = inkSub,
-                onSelected = { idx ->
-                    onSettingsChanged(settings.copy(appLanguage = AppLanguage.entries[idx]))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardSoft)
+                    .border(1.dp, dividerColor, RoundedCornerShape(12.dp))
+                    .clickable { showAppLangPicker = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = AppStrings.pick(appLang, "App Language (30 Languages)", "لغة واجهة البرنامج (30 لغة)"),
+                        color = ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${settings.appLanguage.nativeLabel} • ${settings.appLanguage.displayName}",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-            )
+                Text(
+                    text = settings.appLanguage.isoCode.uppercase(Locale.US),
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
 
             SegmentedOptionRow(
                 label = AppStrings.pick(appLang, "Visual Theme Mode", "الوضع البصري"),
@@ -1401,18 +1485,41 @@ fun SettingsSheet(
                 }
             )
 
-            SegmentedOptionRow(
-                label = AppStrings.pick(appLang, "Coordinate Format", "صيغة الإحداثيات"),
-                options = CoordinateFormat.entries.map { it.displayName },
-                selectedIndex = CoordinateFormat.entries.indexOf(settings.coordinateFormat),
-                cardSoft = cardSoft,
-                borderDefault = dividerColor,
-                ink = ink,
-                inkSub = inkSub,
-                onSelected = { idx ->
-                    onSettingsChanged(settings.copy(coordinateFormat = CoordinateFormat.entries[idx]))
+            // #4 Pro Coordinate Systems (DD, DMS, UTM, MGRS, Plus Code)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = AppStrings.pick(appLang, "Coordinate Format", "صيغة الإحداثيات"),
+                    color = ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CoordinateFormat.entries.forEach { fmt ->
+                        val isSel = settings.coordinateFormat == fmt
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSel) accent.copy(alpha = 0.14f) else cardSoft)
+                                .border(if (isSel) 1.5.dp else 1.dp, if (isSel) accent else dividerColor, RoundedCornerShape(10.dp))
+                                .clickable { onSettingsChanged(settings.copy(coordinateFormat = fmt)) }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = fmt.shortLabel,
+                                color = if (isSel) ink else inkSub,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
-            )
+            }
 
             SegmentedOptionRow(
                 label = AppStrings.pick(appLang, "Altitude Unit", "وحدة الارتفاع"),
@@ -1426,6 +1533,58 @@ fun SettingsSheet(
                     onSettingsChanged(settings.copy(altitudeUnit = AltitudeUnit.entries[idx]))
                 }
             )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Barometric Pressure in HUD", "عرض الضغط الجوي في الشاشة"),
+                subtitle = AppStrings.pick(appLang, "Shows live hPa alongside altitude when hardware barometer is present", "يعرض الضغط الجوي hPa بجانب الارتفاع عند توفر حساس بارومتر"),
+                checked = settings.showBaroInTelemetry,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showBaroInTelemetry = it)) }
+            )
+
+            HorizontalDivider(color = dividerColor)
+
+            // #10 Full Backup & Restore (All settings, pinned dock, waypoints, routes, parked car)
+            SettingsSectionHeader(AppStrings.pick(appLang, "FULL BACKUP & RESTORE", "النسخ الاحتياطي والاستعادة الكاملة"), inkSub)
+            Text(
+                text = AppStrings.pick(
+                    appLang,
+                    "Save all settings, 30-language preferences, pinned Quick Dock, waypoints, tracked cities, routes, and parked car into one portable JSON file.",
+                    "احفظ جميع الإعدادات، اللغة، الشريط السريع المثبت، المواقع المحفوظة، المدن المتتبَّعة، المسارات، وموقع السيارة في ملف واحد."
+                ),
+                color = inkSub,
+                fontSize = 12.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onExportBackup,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        AppStrings.pick(appLang, "Export Full Backup", "تصدير نسخة كاملة"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onImportBackup,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        AppStrings.pick(appLang, "Restore Backup", "استعادة نسخة"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
 
             HorizontalDivider(color = dividerColor)
 
@@ -1689,6 +1848,38 @@ fun SettingsSheet(
                 }
             }
         }
+    }
+
+    if (showAppLangPicker) {
+        LanguagePickerDialog(
+            title = AppStrings.pick(appLang, "App Language (30 Languages)", "لغة واجهة البرنامج (30 لغة)"),
+            items = AppLanguage.entries.map { Triple(it.isoCode, it.nativeLabel, it.displayName) },
+            selectedIsoCode = settings.appLanguage.isoCode,
+            appLang = appLang,
+            nightRed = nightRed,
+            onSelectIso = { iso ->
+                AppLanguage.entries.firstOrNull { it.isoCode == iso }?.let { chosen ->
+                    onSettingsChanged(settings.copy(appLanguage = chosen))
+                }
+            },
+            onDismiss = { showAppLangPicker = false }
+        )
+    }
+
+    if (showCityLangPicker) {
+        LanguagePickerDialog(
+            title = AppStrings.pick(appLang, "City & Place Names Language (30)", "لغة أسماء المدن والمناطق (30 لغة)"),
+            items = CityNameLanguage.entries.map { Triple(it.isoCode, it.nativeLabel, it.displayName) },
+            selectedIsoCode = settings.cityNameLanguage.isoCode,
+            appLang = appLang,
+            nightRed = nightRed,
+            onSelectIso = { iso ->
+                CityNameLanguage.entries.firstOrNull { it.isoCode == iso }?.let { chosen ->
+                    onSettingsChanged(settings.copy(cityNameLanguage = chosen))
+                }
+            },
+            onDismiss = { showCityLangPicker = false }
+        )
     }
 }
 

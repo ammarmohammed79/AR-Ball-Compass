@@ -66,7 +66,7 @@ class AudioGuidanceEngine(context: Context) {
         ensureTtsInitialized {
             runCatching {
                 val engine = tts ?: return@runCatching
-                val desiredLocale = if (appLang == AppLanguage.ARABIC) Locale("ar") else Locale.US
+                val desiredLocale = Locale.forLanguageTag(appLang.isoCode)
                 val res = engine.setLanguage(desiredLocale)
                 if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engine.setLanguage(Locale.US)
