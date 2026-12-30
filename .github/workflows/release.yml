@@ -105,13 +105,11 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.6.0
-          - **Smart Quick Dock with More Drawer & Pinning (#11)**: Clean compact main dock showing your pinned favorite tools + a **More** grid drawer with all 33 tools and 1-tap Pin/Unpin customization (plus a Compact / Show All toggle).
-          - **2-Point Bearing Triangulation (#1)**: Sight a distant unknown target from two positions to automatically calculate its exact GPS coordinates, distances, and project a straight red AR line + save it as a waypoint.
-          - **New Field & Navigation Tools**: **Parked Car / Home** instant 1-tap save & Walk ETA return (#14), **Angle Span A↔B** with real-world size estimation (#12), **Live Trip Computer Stats** (#16), **Copy GPS + Maps Link** (#2), **SOS Morse Flashlight Strobe** (#3), **Next / Clear Red-Line Target** (#4), and **Calibrate / Live µT Sensor** shortcut (#13).
-          - **Instant Quick Toggles**: **Quick Horizon Layers & Range Panel** (#6), **True / Magnetic North** (#5), **Night-Vision Red** (#7), **Arabic / English City Names** (#8), **Aviation HUD & Reticle Cycler** (#9), **Camera / Eco 30fps Cycler** (#10), and **Manual Flat 2D Compass** toggle (#15).
-          - **Clean Sun & Moon Width Dock Button**: Removed the orange highlight when tapping \`Thin / Med / Bold\` in the Quick Dock.
-          - **Auto-Updated About Section**: Displays \`v1.6.0\`, live GitHub update checker, and Source Code link.
+          ### Highlights in v1.7.0
+          - **7 3D AR Ball Layouts (\`L1\`–\`L7\`)**: Switch the 3D compass sphere geometry live at 60fps between **Classic Wireframe**, **Minimal Horizon Ring**, **Geodesic Dome (Icosphere)**, **Aviation Pitch Ladder (HUD)**, **Starlight Dotted Matrix**, **Celestial Astrolabe (with tilted \`23.5°\` golden Ecliptic ring)**, and **Tactical Radar Cage**.
+          - **6 New AR Ball Color Styles (\`S1\`–\`S6\`)**: Added **Pure White Glass**, **Astrolabe Gold**, **Arctic M15 Sky**, **High-Sun Mono**, **Sunset Coral**, and **Space Violet** alongside the 3 original themes (9 total styles).
+          - **Quick Dock \`Ball Style\` Live Switcher**: Pinned 1-tap button in the Quick Dock opening a compact live picker right above the dock so you can watch the 3D AR Ball morph in real time without opening Settings.
+          - **Settings & About**: Organized 3-column Layout & Color Style grids in Settings, plus auto-synced \`v1.7.0\` version in **About**.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

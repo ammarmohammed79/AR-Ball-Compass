@@ -50,11 +50,7 @@ fun ArBallCompassTheme(
             onError = Color(0xFF1C0404)
         )
     } else {
-        val accent = when (sphereTheme) {
-            SphereTheme.CYBER_CYAN -> Color(0xFF0284C7)
-            SphereTheme.AVIATION_AMBER -> Color(0xFFD97706)
-            SphereTheme.TACTICAL_EMERALD -> Color(0xFF059669)
-        }
+        val accent = Color(sphereTheme.accentHex)
         lightColorScheme(
             primary = accent,
             onPrimary = Color.White,

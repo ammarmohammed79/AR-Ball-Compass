@@ -167,6 +167,7 @@ fun ArBallCompassScreen(
     var showAnglePanel by remember { mutableStateOf(false) }
     var showParkedCarPanel by remember { mutableStateOf(false) }
     var showTripStatsPanel by remember { mutableStateOf(false) }
+    var showBallStylePanel by remember { mutableStateOf(false) }
     var showMoreDockSheet by remember { mutableStateOf(false) }
     var triStation1 by remember { mutableStateOf<DockToolsMath.TriangulationStation?>(null) }
     var triOutcome by remember { mutableStateOf<DockToolsMath.TriangulationOutcome?>(null) }
@@ -181,6 +182,7 @@ fun ArBallCompassScreen(
         showAnglePanel = false
         showParkedCarPanel = false
         showTripStatsPanel = false
+        showBallStylePanel = false
     }
 
     // Offline Backtrack / Breadcrumb Trail
@@ -1355,6 +1357,7 @@ fun ArBallCompassScreen(
                     showAnglePanel = showAnglePanel,
                     showParkedCarPanel = showParkedCarPanel,
                     showTripStatsPanel = showTripStatsPanel,
+                    showBallStylePanel = showBallStylePanel,
                     showMoreSheet = showMoreDockSheet,
                     triStation1 = triStation1,
                     triOutcome = triOutcome,
@@ -1506,6 +1509,11 @@ fun ArBallCompassScreen(
                         closeAllDockPanels()
                         showTripStatsPanel = next
                         if (next) tripClockNowMs = System.currentTimeMillis()
+                    },
+                    onToggleBallStylePanel = {
+                        val next = !showBallStylePanel
+                        closeAllDockPanels()
+                        showBallStylePanel = next
                     },
                     onToggleMoreSheet = { open -> showMoreDockSheet = open },
                     onTogglePinTool = { tool ->

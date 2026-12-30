@@ -13,12 +13,14 @@ import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.DistanceUnit
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.ResolvedCityMarker
+import com.arballcompass.model.SphereLayout
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.EnumMap
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -31,7 +33,7 @@ import kotlin.math.tan
 /**
  * Unified OpenGL ES 3.0 Renderer combining:
  * - Pass 0: Live rear CameraX stream via GL_TEXTURE_EXTERNAL_OES (or crisp Digital Sky Mode when Camera Off)
- * - Pass 1: 3D Interior Compass Sphere wireframe (Light/White & Night-Vision Red)
+ * - Pass 1: 3D Interior Compass Sphere wireframe (7 3D Layouts x 9 Color Themes, Light/White & Night-Vision Red)
  * - Pass 2: 3D Interior Cardinals, Degrees, Elevation & Polar labels
  * - Pass 3: Polaris, Bright Navigational Stars & Constellations (True North aligned)
  * - Pass 4: Vivid 3D Ribbon Sun & Moon 24h Diurnal Paths + Sunrise/Sunset Horizon Markers
@@ -49,7 +51,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private var labelTextureHandle = 0
     private var labelAlphaHandle = 0
 
-    private lateinit var geometry: SphereGeometryBuilder.GeometryBuffers
+    private val geometryCache = EnumMap<SphereLayout, SphereGeometryBuilder.GeometryBuffers>(SphereLayout::class.java)
     private lateinit var labels: LabelAtlasGenerator.LabelMeshes
     private val cameraBackground = CameraBackgroundGlLayer()
     private val starLayer = StarOverlayGlLayer()
@@ -244,7 +246,8 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         labelAlphaHandle = GLES30.glGetUniformLocation(labelProgram, "uAlpha")
 
         cameraBackground.initGl()
-        geometry = SphereGeometryBuilder.build()
+        geometryCache.clear()
+        geometryCache[SphereLayout.CLASSIC_WIREFRAME] = SphereGeometryBuilder.build(SphereLayout.CLASSIC_WIREFRAME)
         labels = LabelAtlasGenerator.createLabelMeshes()
         starLayer.initGl()
         celestialLayer.initGl()
@@ -355,10 +358,17 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         Matrix.rotateM(modelMatrix, 0, currentSphereZRotDeg, 0f, 0f, 1f)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
+        val geometry = geometryCache.getOrPut(currentSettings.sphereLayout) {
+            SphereGeometryBuilder.build(currentSettings.sphereLayout)
+        }
         val opacity = if (highContrast) 1.0f else currentSettings.gridOpacity.coerceIn(0.2f, 1.0f)
         val primaryColor = resolvePrimaryLineColor(currentSettings.sphereTheme, liveCamera, nightRed, highContrast)
         val horizonColor = resolveHorizonLineColor(currentSettings.sphereTheme, liveCamera, nightRed, highContrast)
-        val northColor = floatArrayOf(1.0f, if (highContrast) 0.14f else 0.18f, 0.22f, 1.0f)
+        val northColor = if (nightRed) {
+            floatArrayOf(1.0f, 0.20f, 0.20f, 1.0f)
+        } else {
+            currentSettings.sphereTheme.northRgba
+        }
         val haloColor = floatArrayOf(0f, 0f, 0f, 0.68f)
 
         // --- PASS 1: 3D Spherical Wireframe Grid ---
@@ -373,19 +383,19 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             vertexCount = geometry.minorMeridiansVertexCount,
             lineWidth = if (highContrast) 3.0f else 1.8f,
             rgba = primaryColor,
-            alphaScale = if (highContrast) 0.96f else opacity * 0.65f
+            alphaScale = if (highContrast) 0.96f else opacity * 0.68f
         )
 
-        if (currentSettings.showElevationRings) {
+        if (currentSettings.showElevationRings || currentSettings.sphereLayout == SphereLayout.AVIATION_LADDER || currentSettings.sphereLayout == SphereLayout.TACTICAL_RADAR) {
             if (highContrast && !nightRed) {
                 drawLines(geometry.elevationRingsBuffer, geometry.elevationRingsVertexCount, 4.0f, haloColor, 0.52f)
             }
             drawLines(
                 buffer = geometry.elevationRingsBuffer,
                 vertexCount = geometry.elevationRingsVertexCount,
-                lineWidth = if (highContrast) 2.8f else 1.6f,
+                lineWidth = if (highContrast) 3.0f else 1.8f,
                 rgba = primaryColor,
-                alphaScale = if (highContrast) 0.92f else opacity * 0.58f
+                alphaScale = if (highContrast) 0.94f else opacity * 0.64f
             )
             drawLines(
                 buffer = geometry.polarCapsBuffer,
@@ -393,6 +403,21 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
                 lineWidth = if (highContrast) 3.6f else 2.4f,
                 rgba = horizonColor,
                 alphaScale = if (highContrast) 1.0f else opacity * 0.80f
+            )
+        }
+
+        // Accent rings (e.g., Golden 23.5° Tilted Ecliptic ring in Celestial Astrolabe layout)
+        if (geometry.accentRingsVertexCount > 0) {
+            val eclipticColor = if (nightRed) floatArrayOf(1.0f, 0.35f, 0.25f, 0.95f) else floatArrayOf(0.98f, 0.75f, 0.14f, 0.95f)
+            if (highContrast && !nightRed) {
+                drawLines(geometry.accentRingsBuffer, geometry.accentRingsVertexCount, 6.2f, haloColor, 0.75f)
+            }
+            drawLines(
+                buffer = geometry.accentRingsBuffer,
+                vertexCount = geometry.accentRingsVertexCount,
+                lineWidth = if (highContrast) 4.4f else 3.2f,
+                rgba = eclipticColor,
+                alphaScale = opacity
             )
         }
 
@@ -681,16 +706,28 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
                 SphereTheme.CYBER_CYAN -> floatArrayOf(0.58f, 0.94f, 1.0f, 0.96f)
                 SphereTheme.AVIATION_AMBER -> floatArrayOf(1.0f, 0.88f, 0.35f, 0.96f)
                 SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.45f, 1.0f, 0.72f, 0.96f)
+                SphereTheme.PURE_WHITE_GLASS -> floatArrayOf(1.0f, 1.0f, 1.0f, 0.98f)
+                SphereTheme.ASTROLABE_GOLD -> floatArrayOf(1.0f, 0.88f, 0.42f, 0.98f)
+                SphereTheme.ARCTIC_M15_SKY -> floatArrayOf(0.65f, 0.88f, 1.0f, 0.98f)
+                SphereTheme.HIGH_SUN_MONO -> floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f)
+                SphereTheme.SUNSET_CORAL -> floatArrayOf(1.0f, 0.64f, 0.70f, 0.98f)
+                SphereTheme.DEEP_SPACE_VIOLET -> floatArrayOf(0.80f, 0.72f, 1.0f, 0.98f)
             }
         }
         return if (liveCamera) {
             theme.primaryRgba
         } else {
-            val a = if (highContrast) 0.92f else 0.52f
+            val a = if (highContrast) 0.92f else 0.56f
             when (theme) {
                 SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.44f, 0.72f, a)
                 SphereTheme.AVIATION_AMBER -> floatArrayOf(0.76f, 0.38f, 0.01f, a)
                 SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.01f, 0.52f, 0.34f, a)
+                SphereTheme.PURE_WHITE_GLASS -> floatArrayOf(0.20f, 0.25f, 0.33f, a)
+                SphereTheme.ASTROLABE_GOLD -> floatArrayOf(0.68f, 0.42f, 0.02f, a)
+                SphereTheme.ARCTIC_M15_SKY -> floatArrayOf(0.15f, 0.49f, 0.82f, a)
+                SphereTheme.HIGH_SUN_MONO -> floatArrayOf(0.08f, 0.10f, 0.14f, 0.85f)
+                SphereTheme.SUNSET_CORAL -> floatArrayOf(0.82f, 0.22f, 0.34f, a)
+                SphereTheme.DEEP_SPACE_VIOLET -> floatArrayOf(0.42f, 0.20f, 0.82f, a)
             }
         }
     }
@@ -707,6 +744,12 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
                 SphereTheme.CYBER_CYAN -> floatArrayOf(0.78f, 0.97f, 1.0f, 1.0f)
                 SphereTheme.AVIATION_AMBER -> floatArrayOf(1.0f, 0.93f, 0.52f, 1.0f)
                 SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.58f, 1.0f, 0.82f, 1.0f)
+                SphereTheme.PURE_WHITE_GLASS -> floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f)
+                SphereTheme.ASTROLABE_GOLD -> floatArrayOf(1.0f, 0.94f, 0.62f, 1.0f)
+                SphereTheme.ARCTIC_M15_SKY -> floatArrayOf(0.88f, 0.96f, 1.0f, 1.0f)
+                SphereTheme.HIGH_SUN_MONO -> floatArrayOf(1.0f, 0.94f, 0.0f, 1.0f)
+                SphereTheme.SUNSET_CORAL -> floatArrayOf(1.0f, 0.82f, 0.85f, 1.0f)
+                SphereTheme.DEEP_SPACE_VIOLET -> floatArrayOf(0.86f, 0.80f, 1.0f, 1.0f)
             }
         }
         return if (liveCamera) {
@@ -717,6 +760,12 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
                 SphereTheme.CYBER_CYAN -> floatArrayOf(0.01f, 0.42f, 0.72f, a)
                 SphereTheme.AVIATION_AMBER -> floatArrayOf(0.74f, 0.36f, 0.01f, a)
                 SphereTheme.TACTICAL_EMERALD -> floatArrayOf(0.01f, 0.48f, 0.32f, a)
+                SphereTheme.PURE_WHITE_GLASS -> floatArrayOf(0.09f, 0.14f, 0.22f, a)
+                SphereTheme.ASTROLABE_GOLD -> floatArrayOf(0.66f, 0.38f, 0.02f, a)
+                SphereTheme.ARCTIC_M15_SKY -> floatArrayOf(0.11f, 0.45f, 0.78f, a)
+                SphereTheme.HIGH_SUN_MONO -> floatArrayOf(0.06f, 0.08f, 0.12f, 1.0f)
+                SphereTheme.SUNSET_CORAL -> floatArrayOf(0.78f, 0.18f, 0.30f, a)
+                SphereTheme.DEEP_SPACE_VIOLET -> floatArrayOf(0.38f, 0.16f, 0.78f, a)
             }
         }
     }
@@ -728,6 +777,7 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         rgba: FloatArray,
         alphaScale: Float
     ) {
+        if (vertexCount <= 0) return
         GLES30.glLineWidth(lineWidth)
         GLES30.glUniform4f(
             lineColorHandle,

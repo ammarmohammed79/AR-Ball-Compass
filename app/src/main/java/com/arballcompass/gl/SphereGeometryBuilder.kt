@@ -1,15 +1,19 @@
 package com.arballcompass.gl
 
+import com.arballcompass.model.SphereLayout
 import com.arballcompass.sensor.OrientationMath
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Generates 3D line geometry for the interior of the AR Compass Sphere
  * in ENU coordinates (East = +X, North = +Y, Up = +Z) with camera at the origin (0, 0, 0).
+ * Supports all 7 distinct 3D AR Ball Layouts (L1–L7).
  */
 object SphereGeometryBuilder {
 
@@ -30,11 +34,16 @@ object SphereGeometryBuilder {
         val elevationRingsVertexCount: Int,
         val polarCapsBuffer: FloatBuffer,
         val polarCapsVertexCount: Int,
+        val accentRingsBuffer: FloatBuffer,
+        val accentRingsVertexCount: Int,
         val secondaryNorthMarkerBuffer: FloatBuffer,
         val secondaryNorthMarkerVertexCount: Int
     )
 
-    fun build(radius: Float = SPHERE_RADIUS): GeometryBuffers {
+    fun build(
+        layout: SphereLayout = SphereLayout.CLASSIC_WIREFRAME,
+        radius: Float = SPHERE_RADIUS
+    ): GeometryBuffers {
         val horizon = mutableListOf<Float>()
         val ticks = mutableListOf<Float>()
         val northMeridian = mutableListOf<Float>()
@@ -42,98 +51,178 @@ object SphereGeometryBuilder {
         val minorMeridians = mutableListOf<Float>()
         val elevationRings = mutableListOf<Float>()
         val polarCaps = mutableListOf<Float>()
+        val accentRings = mutableListOf<Float>()
         val secondaryMarker = mutableListOf<Float>()
 
-        // 1. Equator / Horizon Ring (0° elevation) - crisp 144 segments
+        // Shared Equator / Horizon Ring (0° elevation) - crisp 144 segments
         addLatitudeCircle(horizon, elevationDeg = 0f, radius = radius, segments = 144)
 
-        // 2. Horizon Azimuth Tick Marks every 5° (minor), 15° (medium), 30° (major)
-        for (az in 0 until 360 step 5) {
-            val halfSpanDeg = when {
-                az % 30 == 0 -> 2.4f
-                az % 15 == 0 -> 1.5f
-                else -> 0.8f
+        // Shared Secondary North Marker (diamond + pole rotated by +/- declination in renderer)
+        buildSecondaryNorthMarker(secondaryMarker, radius)
+
+        when (layout) {
+            SphereLayout.CLASSIC_WIREFRAME -> {
+                addStandardHorizonTicks(ticks, radius)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 3f)
+                addNorthChevron(northMeridian, radius)
+                for (az in listOf(90f, 180f, 270f)) {
+                    addMeridianArc(cardinalMeridians, azimuthDeg = az, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 4f)
+                }
+                for (az in 0 until 360 step 30) {
+                    if (az % 90 == 0) continue
+                    addMeridianArc(minorMeridians, azimuthDeg = az.toFloat(), radius = radius, elMin = -84f, elMax = 84f, stepDeg = 5f)
+                }
+                for (el in listOf(-75f, -60f, -45f, -30f, -15f, 15f, 30f, 45f, 60f, 75f)) {
+                    addLatitudeCircle(elevationRings, elevationDeg = el, radius = radius, segments = 96)
+                }
+                addPolarCaps(polarCaps, radius)
             }
-            addSegment(
-                ticks,
-                OrientationMath.sphericalEnuToCartesian(az.toFloat(), -halfSpanDeg, radius),
-                OrientationMath.sphericalEnuToCartesian(az.toFloat(), halfSpanDeg, radius)
-            )
+
+            SphereLayout.MINIMAL_HORIZON -> {
+                // Clean double horizon band + crisp graduation ticks + North chevron only
+                addLatitudeCircle(minorMeridians, elevationDeg = 3.2f, radius = radius, segments = 120)
+                addLatitudeCircle(minorMeridians, elevationDeg = -3.2f, radius = radius, segments = 120)
+                for (az in 0 until 360 step 5) {
+                    val halfSpanDeg = when {
+                        az % 30 == 0 -> 3.0f
+                        az % 15 == 0 -> 1.8f
+                        else -> 0.9f
+                    }
+                    addSegment(
+                        ticks,
+                        OrientationMath.sphericalEnuToCartesian(az.toFloat(), -halfSpanDeg, radius),
+                        OrientationMath.sphericalEnuToCartesian(az.toFloat(), halfSpanDeg, radius)
+                    )
+                }
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -8f, elMax = 10f, stepDeg = 2f)
+                addNorthChevron(northMeridian, radius)
+            }
+
+            SphereLayout.GEODESIC_DOME -> {
+                // Frequency-2 subdivided icosphere geodesic dome + crisp horizon
+                addGeodesicIcosphere(minorMeridians, radius)
+                addStandardHorizonTicks(ticks, radius)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -22f, elMax = 22f, stepDeg = 3f)
+                addNorthChevron(northMeridian, radius)
+            }
+
+            SphereLayout.AVIATION_LADDER -> {
+                // Fighter-jet HUD pitch ladders every 45° with center gap + vertical winglets
+                addStandardHorizonTicks(ticks, radius)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -12f, elMax = 14f, stepDeg = 2f)
+                addNorthChevron(northMeridian, radius)
+                for (az in 0 until 360 step 45) {
+                    for (el in listOf(-45f, -30f, -15f, 15f, 30f, 45f)) {
+                        val halfW = if (el.toInt() % 30 == 0) 7.5f else 4.8f
+                        val gap = 1.6f
+                        val wing = if (el > 0f) -1.5f else 1.5f
+                        // Left wing + bar
+                        addSegment(
+                            elevationRings,
+                            OrientationMath.sphericalEnuToCartesian(az - halfW, el, radius),
+                            OrientationMath.sphericalEnuToCartesian(az - gap, el, radius)
+                        )
+                        addSegment(
+                            elevationRings,
+                            OrientationMath.sphericalEnuToCartesian(az - halfW, el, radius),
+                            OrientationMath.sphericalEnuToCartesian(az - halfW, el + wing, radius)
+                        )
+                        // Right bar + wing
+                        addSegment(
+                            elevationRings,
+                            OrientationMath.sphericalEnuToCartesian(az + gap, el, radius),
+                            OrientationMath.sphericalEnuToCartesian(az + halfW, el, radius)
+                        )
+                        addSegment(
+                            elevationRings,
+                            OrientationMath.sphericalEnuToCartesian(az + halfW, el, radius),
+                            OrientationMath.sphericalEnuToCartesian(az + halfW, el + wing, radius)
+                        )
+                    }
+                }
+            }
+
+            SphereLayout.DOTTED_MATRIX -> {
+                // Delicate 3D starlight '+' crosshairs every 15° azimuth x 15° elevation
+                addStandardHorizonTicks(ticks, radius)
+                addNorthChevron(northMeridian, radius)
+                for (el in -60..60 step 15) {
+                    val cosEl = cos(Math.toRadians(el.toDouble())).toFloat().coerceAtLeast(0.25f)
+                    for (az in 0 until 360 step 15) {
+                        val isCardinal = az % 90 == 0
+                        val target = when {
+                            az == 0 -> northMeridian
+                            isCardinal -> cardinalMeridians
+                            else -> minorMeridians
+                        }
+                        val armDeg = if (isCardinal) 1.5f else 1.0f
+                        val azArm = armDeg / cosEl
+                        addSegment(
+                            target,
+                            OrientationMath.sphericalEnuToCartesian(az - azArm, el.toFloat(), radius),
+                            OrientationMath.sphericalEnuToCartesian(az + azArm, el.toFloat(), radius)
+                        )
+                        addSegment(
+                            target,
+                            OrientationMath.sphericalEnuToCartesian(az.toFloat(), el - armDeg, radius),
+                            OrientationMath.sphericalEnuToCartesian(az.toFloat(), el + armDeg, radius)
+                        )
+                    }
+                }
+            }
+
+            SphereLayout.CELESTIAL_ASTROLABE -> {
+                // Classic astronomical great circles + ±23.5° tropics + golden tilted 23.5° ecliptic ring
+                addStandardHorizonTicks(ticks, radius)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 3f)
+                addNorthChevron(northMeridian, radius)
+                for (az in listOf(90f, 180f, 270f)) {
+                    addMeridianArc(cardinalMeridians, azimuthDeg = az, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 3f)
+                }
+                addLatitudeCircle(elevationRings, elevationDeg = 23.5f, radius = radius, segments = 108)
+                addLatitudeCircle(elevationRings, elevationDeg = -23.5f, radius = radius, segments = 108)
+                addLatitudeCircle(elevationRings, elevationDeg = 66.5f, radius = radius, segments = 72)
+                addLatitudeCircle(elevationRings, elevationDeg = -66.5f, radius = radius, segments = 72)
+                addPolarCaps(polarCaps, radius)
+
+                // Golden tilted 23.5° Ecliptic Great Circle in ENU
+                val tiltRad = Math.toRadians(23.5)
+                val cosTilt = cos(tiltRad).toFloat()
+                val sinTilt = sin(tiltRad).toFloat()
+                val segs = 120
+                for (i in 0 until segs) {
+                    val a0 = Math.toRadians((i * 360.0) / segs)
+                    val a1 = Math.toRadians(((i + 1) * 360.0) / segs)
+                    val p0 = floatArrayOf(
+                        (cos(a0) * radius).toFloat(),
+                        (sin(a0) * cosTilt * radius).toFloat(),
+                        (sin(a0) * sinTilt * radius).toFloat()
+                    )
+                    val p1 = floatArrayOf(
+                        (cos(a1) * radius).toFloat(),
+                        (sin(a1) * cosTilt * radius).toFloat(),
+                        (sin(a1) * sinTilt * radius).toFloat()
+                    )
+                    addSegment(accentRings, p0, p1)
+                }
+            }
+
+            SphereLayout.TACTICAL_RADAR -> {
+                // Bold 12-sector horizon cage (±12° rails + 30° dividers + N/E/S/W vertical pillars)
+                addStandardHorizonTicks(ticks, radius)
+                addLatitudeCircle(elevationRings, elevationDeg = 12f, radius = radius, segments = 120)
+                addLatitudeCircle(elevationRings, elevationDeg = -12f, radius = radius, segments = 120)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -45f, elMax = 45f, stepDeg = 3f)
+                addNorthChevron(northMeridian, radius)
+                for (az in listOf(90f, 180f, 270f)) {
+                    addMeridianArc(cardinalMeridians, azimuthDeg = az, radius = radius, elMin = -45f, elMax = 45f, stepDeg = 3f)
+                }
+                for (az in 0 until 360 step 30) {
+                    if (az % 90 == 0) continue
+                    addMeridianArc(minorMeridians, azimuthDeg = az.toFloat(), radius = radius, elMin = -12f, elMax = 12f, stepDeg = 3f)
+                }
+            }
         }
-
-        // 3. North 0° Meridian Arc + bold North horizon chevron indicator
-        addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 3f)
-        // North upward-pointing chevron above horizon (from +3° to +7°)
-        addSegment(
-            northMeridian,
-            OrientationMath.sphericalEnuToCartesian(-2.2f, 2.8f, radius),
-            OrientationMath.sphericalEnuToCartesian(0f, 6.2f, radius)
-        )
-        addSegment(
-            northMeridian,
-            OrientationMath.sphericalEnuToCartesian(2.2f, 2.8f, radius),
-            OrientationMath.sphericalEnuToCartesian(0f, 6.2f, radius)
-        )
-        addSegment(
-            northMeridian,
-            OrientationMath.sphericalEnuToCartesian(-2.2f, 2.8f, radius),
-            OrientationMath.sphericalEnuToCartesian(2.2f, 2.8f, radius)
-        )
-
-        // 4. Other Cardinal Meridians (90° E, 180° S, 270° W)
-        for (az in listOf(90f, 180f, 270f)) {
-            addMeridianArc(cardinalMeridians, azimuthDeg = az, radius = radius, elMin = -86f, elMax = 86f, stepDeg = 4f)
-        }
-
-        // 5. Minor Meridians every 30° (excluding cardinals)
-        for (az in 0 until 360 step 30) {
-            if (az % 90 == 0) continue
-            addMeridianArc(minorMeridians, azimuthDeg = az.toFloat(), radius = radius, elMin = -84f, elMax = 84f, stepDeg = 5f)
-        }
-
-        // 6. Elevation Parallels (Latitude Rings) at ±15°, ±30°, ±45°, ±60°, ±75°
-        for (el in listOf(-75f, -60f, -45f, -30f, -15f, 15f, 30f, 45f, 60f, 75f)) {
-            addLatitudeCircle(elevationRings, elevationDeg = el, radius = radius, segments = 96)
-        }
-
-        // 7. Polar Caps (Zenith +86° ring & crosshair, Nadir -86° ring & crosshair)
-        addLatitudeCircle(polarCaps, elevationDeg = 86f, radius = radius, segments = 48)
-        addLatitudeCircle(polarCaps, elevationDeg = -86f, radius = radius, segments = 48)
-        // Crosshair at Zenith (+90°)
-        addSegment(
-            polarCaps,
-            OrientationMath.sphericalEnuToCartesian(0f, 86f, radius),
-            OrientationMath.sphericalEnuToCartesian(180f, 86f, radius)
-        )
-        addSegment(
-            polarCaps,
-            OrientationMath.sphericalEnuToCartesian(90f, 86f, radius),
-            OrientationMath.sphericalEnuToCartesian(270f, 86f, radius)
-        )
-        // Crosshair at Nadir (-90°)
-        addSegment(
-            polarCaps,
-            OrientationMath.sphericalEnuToCartesian(0f, -86f, radius),
-            OrientationMath.sphericalEnuToCartesian(180f, -86f, radius)
-        )
-        addSegment(
-            polarCaps,
-            OrientationMath.sphericalEnuToCartesian(90f, -86f, radius),
-            OrientationMath.sphericalEnuToCartesian(270f, -86f, radius)
-        )
-
-        // 8. Secondary North Marker (diamond + short vertical pole centered at azimuth 0°,
-        // rotated dynamically by +/- declination in the renderer)
-        val top = OrientationMath.sphericalEnuToCartesian(0f, 11.5f, radius * 0.99f)
-        val right = OrientationMath.sphericalEnuToCartesian(2.0f, 9.0f, radius * 0.99f)
-        val bottom = OrientationMath.sphericalEnuToCartesian(0f, 6.5f, radius * 0.99f)
-        val left = OrientationMath.sphericalEnuToCartesian(-2.0f, 9.0f, radius * 0.99f)
-        val horizonBase = OrientationMath.sphericalEnuToCartesian(0f, 0f, radius * 0.99f)
-        addSegment(secondaryMarker, top, right)
-        addSegment(secondaryMarker, right, bottom)
-        addSegment(secondaryMarker, bottom, left)
-        addSegment(secondaryMarker, left, top)
-        addSegment(secondaryMarker, bottom, horizonBase)
 
         return GeometryBuffers(
             horizonBuffer = toFloatBuffer(horizon),
@@ -150,9 +239,144 @@ object SphereGeometryBuilder {
             elevationRingsVertexCount = elevationRings.size / 3,
             polarCapsBuffer = toFloatBuffer(polarCaps),
             polarCapsVertexCount = polarCaps.size / 3,
+            accentRingsBuffer = toFloatBuffer(accentRings),
+            accentRingsVertexCount = accentRings.size / 3,
             secondaryNorthMarkerBuffer = toFloatBuffer(secondaryMarker),
             secondaryNorthMarkerVertexCount = secondaryMarker.size / 3
         )
+    }
+
+    private fun addStandardHorizonTicks(ticks: MutableList<Float>, radius: Float) {
+        for (az in 0 until 360 step 5) {
+            val halfSpanDeg = when {
+                az % 30 == 0 -> 2.4f
+                az % 15 == 0 -> 1.5f
+                else -> 0.8f
+            }
+            addSegment(
+                ticks,
+                OrientationMath.sphericalEnuToCartesian(az.toFloat(), -halfSpanDeg, radius),
+                OrientationMath.sphericalEnuToCartesian(az.toFloat(), halfSpanDeg, radius)
+            )
+        }
+    }
+
+    private fun addNorthChevron(northMeridian: MutableList<Float>, radius: Float) {
+        addSegment(
+            northMeridian,
+            OrientationMath.sphericalEnuToCartesian(-2.2f, 2.8f, radius),
+            OrientationMath.sphericalEnuToCartesian(0f, 6.2f, radius)
+        )
+        addSegment(
+            northMeridian,
+            OrientationMath.sphericalEnuToCartesian(2.2f, 2.8f, radius),
+            OrientationMath.sphericalEnuToCartesian(0f, 6.2f, radius)
+        )
+        addSegment(
+            northMeridian,
+            OrientationMath.sphericalEnuToCartesian(-2.2f, 2.8f, radius),
+            OrientationMath.sphericalEnuToCartesian(2.2f, 2.8f, radius)
+        )
+    }
+
+    private fun addPolarCaps(polarCaps: MutableList<Float>, radius: Float) {
+        addLatitudeCircle(polarCaps, elevationDeg = 86f, radius = radius, segments = 48)
+        addLatitudeCircle(polarCaps, elevationDeg = -86f, radius = radius, segments = 48)
+        addSegment(
+            polarCaps,
+            OrientationMath.sphericalEnuToCartesian(0f, 86f, radius),
+            OrientationMath.sphericalEnuToCartesian(180f, 86f, radius)
+        )
+        addSegment(
+            polarCaps,
+            OrientationMath.sphericalEnuToCartesian(90f, 86f, radius),
+            OrientationMath.sphericalEnuToCartesian(270f, 86f, radius)
+        )
+        addSegment(
+            polarCaps,
+            OrientationMath.sphericalEnuToCartesian(0f, -86f, radius),
+            OrientationMath.sphericalEnuToCartesian(180f, -86f, radius)
+        )
+        addSegment(
+            polarCaps,
+            OrientationMath.sphericalEnuToCartesian(90f, -86f, radius),
+            OrientationMath.sphericalEnuToCartesian(270f, -86f, radius)
+        )
+    }
+
+    private fun buildSecondaryNorthMarker(secondaryMarker: MutableList<Float>, radius: Float) {
+        val top = OrientationMath.sphericalEnuToCartesian(0f, 11.5f, radius * 0.99f)
+        val right = OrientationMath.sphericalEnuToCartesian(2.0f, 9.0f, radius * 0.99f)
+        val bottom = OrientationMath.sphericalEnuToCartesian(0f, 6.5f, radius * 0.99f)
+        val left = OrientationMath.sphericalEnuToCartesian(-2.0f, 9.0f, radius * 0.99f)
+        val horizonBase = OrientationMath.sphericalEnuToCartesian(0f, 0f, radius * 0.99f)
+        addSegment(secondaryMarker, top, right)
+        addSegment(secondaryMarker, right, bottom)
+        addSegment(secondaryMarker, bottom, left)
+        addSegment(secondaryMarker, left, top)
+        addSegment(secondaryMarker, bottom, horizonBase)
+    }
+
+    /**
+     * Generates a frequency-2 subdivided geodesic icosphere (80 triangles / 120 unique edges).
+     */
+    private fun addGeodesicIcosphere(out: MutableList<Float>, radius: Float) {
+        val phi = ((1.0 + sqrt(5.0)) / 2.0).toFloat()
+        fun norm(x: Float, y: Float, z: Float): FloatArray {
+            val len = hypot(hypot(x.toDouble(), y.toDouble()), z.toDouble()).toFloat().coerceAtLeast(1e-6f)
+            return floatArrayOf(x / len * radius, y / len * radius, z / len * radius)
+        }
+
+        val verts = mutableListOf(
+            norm(-1f, phi, 0f), norm(1f, phi, 0f), norm(-1f, -phi, 0f), norm(1f, -phi, 0f),
+            norm(0f, -1f, phi), norm(0f, 1f, phi), norm(0f, -1f, -phi), norm(0f, 1f, -phi),
+            norm(phi, 0f, -1f), norm(phi, 0f, 1f), norm(-phi, 0f, -1f), norm(-phi, 0f, 1f)
+        )
+        val baseFaces = listOf(
+            intArrayOf(0, 11, 5), intArrayOf(0, 5, 1), intArrayOf(0, 1, 7), intArrayOf(0, 7, 10), intArrayOf(0, 10, 11),
+            intArrayOf(1, 5, 9), intArrayOf(5, 11, 4), intArrayOf(11, 10, 2), intArrayOf(10, 7, 6), intArrayOf(7, 1, 8),
+            intArrayOf(3, 9, 4), intArrayOf(3, 4, 2), intArrayOf(3, 2, 6), intArrayOf(3, 6, 8), intArrayOf(3, 8, 9),
+            intArrayOf(4, 9, 5), intArrayOf(2, 4, 11), intArrayOf(6, 2, 10), intArrayOf(8, 6, 7), intArrayOf(9, 8, 1)
+        )
+
+        val midCache = HashMap<Long, Int>()
+        fun midpoint(i1: Int, i2: Int): Int {
+            val lo = minOf(i1, i2).toLong()
+            val hi = maxOf(i1, i2).toLong()
+            val key = (lo shl 32) or hi
+            midCache[key]?.let { return it }
+            val a = verts[i1]
+            val b = verts[i2]
+            val idx = verts.size
+            verts.add(norm((a[0] + b[0]) * 0.5f, (a[1] + b[1]) * 0.5f, (a[2] + b[2]) * 0.5f))
+            midCache[key] = idx
+            return idx
+        }
+
+        val subFaces = ArrayList<IntArray>(80)
+        for (f in baseFaces) {
+            val a = f[0]; val b = f[1]; val c = f[2]
+            val ab = midpoint(a, b)
+            val bc = midpoint(b, c)
+            val ca = midpoint(c, a)
+            subFaces.add(intArrayOf(a, ab, ca))
+            subFaces.add(intArrayOf(b, bc, ab))
+            subFaces.add(intArrayOf(c, ca, bc))
+            subFaces.add(intArrayOf(ab, bc, ca))
+        }
+
+        val seenEdges = HashSet<Long>(160)
+        for (f in subFaces) {
+            val pairs = arrayOf(f[0] to f[1], f[1] to f[2], f[2] to f[0])
+            for ((u, v) in pairs) {
+                val lo = minOf(u, v).toLong()
+                val hi = maxOf(u, v).toLong()
+                val key = (lo shl 32) or hi
+                if (seenEdges.add(key)) {
+                    addSegment(out, verts[u], verts[v])
+                }
+            }
+        }
     }
 
     /**
@@ -176,25 +400,21 @@ object SphereGeometryBuilder {
         val up: FloatArray
         when {
             elevationDeg >= 89.5f -> {
-                // Zenith pole: right = East (+X), up = South (-Y) when facing North and tilting up
                 right = floatArrayOf(1f, 0f, 0f)
                 up = floatArrayOf(0f, -1f, 0f)
             }
             elevationDeg <= -89.5f -> {
-                // Nadir pole: right = East (+X), up = North (+Y) when facing North and tilting down
                 right = floatArrayOf(1f, 0f, 0f)
                 up = floatArrayOf(0f, 1f, 0f)
             }
             else -> {
                 val azRad = Math.toRadians(azimuthDeg.toDouble())
                 val elRad = Math.toRadians(elevationDeg.toDouble())
-                // Tangent vector toward increasing azimuth (right side of viewer)
                 right = floatArrayOf(
                     cos(azRad).toFloat(),
                     (-sin(azRad)).toFloat(),
                     0f
                 )
-                // Tangent vector toward increasing elevation (upward for viewer)
                 up = floatArrayOf(
                     (-sin(elRad) * sin(azRad)).toFloat(),
                     (-sin(elRad) * cos(azRad)).toFloat(),
@@ -217,11 +437,9 @@ object SphereGeometryBuilder {
         val tr = vertex(1f, 1f)
 
         return floatArrayOf(
-            // Triangle 1: TL -> BL -> BR
             tl[0], tl[1], tl[2], u0, v0,
             bl[0], bl[1], bl[2], u0, v1,
             br[0], br[1], br[2], u1, v1,
-            // Triangle 2: TL -> BR -> TR
             tl[0], tl[1], tl[2], u0, v0,
             br[0], br[1], br[2], u1, v1,
             tr[0], tr[1], tr[2], u1, v0

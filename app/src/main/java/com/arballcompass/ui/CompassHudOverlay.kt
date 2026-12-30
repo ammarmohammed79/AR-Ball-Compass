@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -640,6 +641,15 @@ fun CompassHudOverlay(
                     onClose = dockV160.onCloseActivePanel
                 )
             }
+            if (dockV160.showBallStylePanel) {
+                BallStyleQuickPanel(
+                    settings = settings,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onSettingsChanged = dockV160.onSettingsChanged,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
 
             // Middle dock row: Mini 360° Polar Radar (left) + Smart Customizable Quick AR Tools (right)
             val enabledTools = settings.enabledQuickTools
@@ -648,6 +658,14 @@ fun CompassHudOverlay(
             val emfWarn = uiState.emfStatus != EmfStatus.NORMAL || uiState.accuracy == SensorAccuracy.LOW || uiState.accuracy == SensorAccuracy.UNRELIABLE
 
             val allDockSpecs = listOf(
+                QuickDockItemSpec(
+                    tool = QuickTool.BALL_STYLE,
+                    icon = Icons.Rounded.Palette,
+                    label = AppStrings.pick(appLang, settings.sphereLayout.shortLabel, settings.sphereLayout.arabicName.take(8)),
+                    active = dockV160.showBallStylePanel,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onToggleBallStylePanel
+                ),
                 QuickDockItemSpec(
                     tool = QuickTool.HIGH_CONTRAST,
                     icon = Icons.Rounded.Contrast,

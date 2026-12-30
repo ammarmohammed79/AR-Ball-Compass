@@ -88,6 +88,7 @@ import com.arballcompass.model.LocationInfo
 import com.arballcompass.model.NorthMode
 import com.arballcompass.model.PathThickness
 import com.arballcompass.model.ReticleStyle
+import com.arballcompass.model.SphereLayout
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.sensor.OrientationMath
@@ -1019,36 +1020,102 @@ fun SettingsSheet(
                 }
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SphereTheme.entries.forEach { theme ->
-                    val selected = settings.sphereTheme == theme
-                    val themeColor = Color(theme.accentHex)
+            // AR Ball 3D Layout Selector (7 Layouts: L1–L7)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = AppStrings.pick(appLang, "AR Ball 3D Layout", "الشكل الهندسي لكرة البوصلة 3D"),
+                    color = ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                SphereLayout.entries.chunked(3).forEach { rowLayouts ->
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) themeColor.copy(alpha = 0.14f) else cardSoft)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) themeColor else dividerColor,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { onSettingsChanged(settings.copy(sphereTheme = theme)) }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(themeColor))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = theme.displayName.substringAfter(" "),
-                            color = if (selected) ink else inkSub,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
+                        rowLayouts.forEach { layout ->
+                            val selected = settings.sphereLayout == layout
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.14f) else cardSoft)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) accent else dividerColor,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onSettingsChanged(settings.copy(sphereLayout = layout)) }
+                                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (appLang == AppLanguage.ARABIC) layout.arabicName else layout.shortLabel,
+                                    color = if (selected) ink else inkSub,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        repeat(3 - rowLayouts.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // AR Ball Color Style Selector (9 Themes: 3 Classics + 6 New S1–S6)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = AppStrings.pick(appLang, "AR Ball Color Style", "لون كرة البوصلة"),
+                    color = ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                SphereTheme.entries.chunked(3).forEach { rowThemes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowThemes.forEach { theme ->
+                            val selected = settings.sphereTheme == theme
+                            val themeColor = Color(theme.accentHex)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) themeColor.copy(alpha = 0.14f) else cardSoft)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) themeColor else dividerColor,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { onSettingsChanged(settings.copy(sphereTheme = theme)) }
+                                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(if (theme == SphereTheme.PURE_WHITE_GLASS) Color.White else themeColor)
+                                        .border(0.7.dp, Color(0x55000000), CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (appLang == AppLanguage.ARABIC) theme.arabicName else theme.displayName.substringAfter(" "),
+                                    color = if (selected) ink else inkSub,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        repeat(3 - rowThemes.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

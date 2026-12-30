@@ -3,6 +3,7 @@ package com.arballcompass.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Straighten
@@ -60,6 +62,8 @@ import com.arballcompass.model.CityLocation
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.QuickTool
+import com.arballcompass.model.SphereLayout
+import com.arballcompass.model.SphereTheme
 import com.arballcompass.sensor.OrientationMath
 import com.arballcompass.ui.theme.GpsGreen
 import com.arballcompass.ui.theme.InkMuted
@@ -103,6 +107,7 @@ data class QuickDockV160Controller(
     val showAnglePanel: Boolean = false,
     val showParkedCarPanel: Boolean = false,
     val showTripStatsPanel: Boolean = false,
+    val showBallStylePanel: Boolean = false,
     val showMoreSheet: Boolean = false,
     val triStation1: DockToolsMath.TriangulationStation? = null,
     val triOutcome: DockToolsMath.TriangulationOutcome? = null,
@@ -123,6 +128,7 @@ data class QuickDockV160Controller(
     val onTapParkHome: () -> Unit = {},
     val onToggleFlat2D: () -> Unit = {},
     val onToggleTripStatsPanel: () -> Unit = {},
+    val onToggleBallStylePanel: () -> Unit = {},
     val onToggleMoreSheet: (Boolean) -> Unit = {},
     val onTogglePinTool: (QuickTool) -> Unit = {},
     val onToggleCompactDock: () -> Unit = {},
@@ -886,5 +892,121 @@ private fun MetricCol(label: String, value: String, valueColor: Color, labelColo
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace
         )
+    }
+}
+
+/**
+ * Live Quick Dock floating picker for all 7 AR Ball 3D Layouts (L1–L7) and all 9 Color Styles.
+ * Lets the user tap any layout or color and watch the 3D sphere morph live behind the panel.
+ */
+@Composable
+fun BallStyleQuickPanel(
+    settings: CompassSettings,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onSettingsChanged: (CompassSettings) -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.92f) else Color(0xECFFFFFF)
+    val soft = if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Palette, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = AppStrings.pick(appLang, "AR Ball Layout & Color Style", "شكل وألوان كرة البوصلة 3D"),
+                    color = ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        // Row 1: 7 3D Layouts (L1–L7)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SphereLayout.entries.forEach { layout ->
+                val sel = settings.sphereLayout == layout
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) accent else soft)
+                        .border(1.dp, if (sel) accent else border, RoundedCornerShape(10.dp))
+                        .clickable { onSettingsChanged(settings.copy(sphereLayout = layout)) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (appLang == AppLanguage.ARABIC) layout.arabicName else layout.shortLabel,
+                        color = if (sel) Color.White else ink,
+                        fontSize = 11.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Row 2: 9 Color Styles (3 Classics + 6 New S1–S6)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SphereTheme.entries.forEach { theme ->
+                val sel = settings.sphereTheme == theme
+                val swatch = Color(theme.accentHex)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) swatch.copy(alpha = 0.16f) else soft)
+                        .border(if (sel) 1.5.dp else 1.dp, if (sel) swatch else border, RoundedCornerShape(10.dp))
+                        .clickable { onSettingsChanged(settings.copy(sphereTheme = theme)) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (theme == SphereTheme.PURE_WHITE_GLASS) Color.White else swatch)
+                            .border(0.8.dp, Color(0x55000000), CircleShape)
+                    )
+                    Text(
+                        text = if (appLang == AppLanguage.ARABIC) theme.arabicName else theme.displayName,
+                        color = if (sel) ink else inkSub,
+                        fontSize = 11.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
     }
 }

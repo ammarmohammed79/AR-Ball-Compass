@@ -18,6 +18,7 @@ import com.arballcompass.model.AudioGuidanceMode
 import com.arballcompass.model.QuickTool
 import com.arballcompass.model.ReticleStyle
 import com.arballcompass.model.RouteStop
+import com.arballcompass.model.SphereLayout
 import com.arballcompass.model.SphereTheme
 import com.arballcompass.model.UiVisualMode
 import com.arballcompass.model.WaypointCategory
@@ -102,6 +103,11 @@ class SettingsRepository(context: Context) {
                     prefs.getString(KEY_THEME, SphereTheme.CYBER_CYAN.name)!!
                 )
             }.getOrDefault(SphereTheme.CYBER_CYAN),
+            sphereLayout = runCatching {
+                SphereLayout.valueOf(
+                    prefs.getString(KEY_SPHERE_LAYOUT, SphereLayout.CLASSIC_WIREFRAME.name)!!
+                )
+            }.getOrDefault(SphereLayout.CLASSIC_WIREFRAME),
             showHorizonCities = prefs.getBoolean(KEY_SHOW_HORIZON_CITIES, true),
             showMountainPeaks = prefs.getBoolean(KEY_SHOW_PEAKS, true),
             showLandmarks = prefs.getBoolean(KEY_SHOW_LANDMARKS, true),
@@ -118,7 +124,7 @@ class SettingsRepository(context: Context) {
             autoCalibrationPrompt = prefs.getBoolean(KEY_AUTO_CALIB_PROMPT, true),
             showClinometer = prefs.getBoolean(KEY_CLINOMETER, false),
             enabledQuickTools = deserializeQuickTools(prefs.getString(KEY_QUICK_TOOLS, null), quickToolsVersion),
-            pinnedQuickTools = deserializePinnedQuickTools(prefs.getString(KEY_PINNED_QUICK_TOOLS, null)),
+            pinnedQuickTools = deserializePinnedQuickTools(prefs.getString(KEY_PINNED_QUICK_TOOLS, null), quickToolsVersion),
             compactDockWithMore = prefs.getBoolean(KEY_COMPACT_DOCK, true),
             parkedCarLocation = deserializeParkedCar(prefs.getString(KEY_PARKED_CAR, null)),
             customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]"))
@@ -159,6 +165,7 @@ class SettingsRepository(context: Context) {
             .putString(KEY_DIST_UNIT, settings.distanceUnit.name)
             .putString(KEY_ANGLE_UNIT, settings.angleUnit.name)
             .putString(KEY_THEME, settings.sphereTheme.name)
+            .putString(KEY_SPHERE_LAYOUT, settings.sphereLayout.name)
             .putBoolean(KEY_SHOW_HORIZON_CITIES, settings.showHorizonCities)
             .putBoolean(KEY_SHOW_PEAKS, settings.showMountainPeaks)
             .putBoolean(KEY_SHOW_LANDMARKS, settings.showLandmarks)
@@ -205,7 +212,7 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.ROUTE_PLANNER)
             parsed.add(QuickTool.AUDIO_GUIDANCE)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 4) {
             listOf(
                 QuickTool.TRIANGULATE,
                 QuickTool.COPY_GPS,
@@ -224,15 +231,21 @@ class SettingsRepository(context: Context) {
                 QuickTool.TRIP_STATS
             ).forEach { parsed.add(it) }
         }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.BALL_STYLE)
+        }
         return parsed
     }
 
-    private fun deserializePinnedQuickTools(raw: String?): Set<QuickTool> {
+    private fun deserializePinnedQuickTools(raw: String?, storedVersion: Int): Set<QuickTool> {
         if (raw == null) return QuickTool.defaultPinned
         if (raw.isBlank()) return emptySet()
         val parsed = raw.split(",")
             .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
             .toCollection(LinkedHashSet())
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.BALL_STYLE)
+        }
         return if (parsed.isEmpty()) QuickTool.defaultPinned else parsed
     }
 
@@ -394,7 +407,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 4
+        const val CURRENT_QUICK_TOOLS_VERSION = 5
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -427,6 +440,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DIST_UNIT = "distance_unit"
         const val KEY_ANGLE_UNIT = "angle_unit"
         const val KEY_THEME = "sphere_theme"
+        const val KEY_SPHERE_LAYOUT = "sphere_layout"
         const val KEY_SHOW_HORIZON_CITIES = "show_horizon_cities"
         const val KEY_SHOW_PEAKS = "show_mountain_peaks"
         const val KEY_SHOW_LANDMARKS = "show_landmarks"

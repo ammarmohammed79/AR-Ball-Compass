@@ -88,22 +88,38 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     CALIBRATE_SENSOR("Calibrate µT", "معايرة µT"),
     PARK_HOME("Park / Home", "موقع السيارة"),
     FLAT_2D("Flat 2D", "بوصلة مسطّحة"),
-    TRIP_STATS("Trip Stats", "إحصاء الرحلة");
+    TRIP_STATS("Trip Stats", "إحصاء الرحلة"),
+    BALL_STYLE("Ball Style", "شكل الكرة");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
+            BALL_STYLE,
             HIGH_CONTRAST,
             QUICK_SEARCH,
             MAP_PICKER,
             HORIZON_LAYERS,
-            PARK_HOME,
-            TRIANGULATE
+            PARK_HOME
         )
     }
 }
 
+enum class SphereLayout(
+    val displayName: String,
+    val arabicName: String,
+    val shortLabel: String
+) {
+    CLASSIC_WIREFRAME("Classic Wireframe", "الكلاسيكية", "Classic"),
+    MINIMAL_HORIZON("Minimal Horizon", "أفق بسيط", "Horizon"),
+    GEODESIC_DOME("Geodesic Dome", "قبة مثلثة", "Geodesic"),
+    AVIATION_LADDER("Aviation HUD", "سلّم الطيران", "Aviation"),
+    DOTTED_MATRIX("Dotted Matrix", "نقاط ضوئية", "Matrix"),
+    CELESTIAL_ASTROLABE("Astrolabe", "الإسطرلاب", "Astrolabe"),
+    TACTICAL_RADAR("Tactical Cage", "رادار ميداني", "Radar")
+}
+
 enum class SphereTheme(
     val displayName: String,
+    val arabicName: String,
     val primaryRgba: FloatArray,
     val horizonRgba: FloatArray,
     val northRgba: FloatArray,
@@ -111,24 +127,75 @@ enum class SphereTheme(
 ) {
     CYBER_CYAN(
         displayName = "Cyber Cyan",
-        primaryRgba = floatArrayOf(0.22f, 0.74f, 0.97f, 0.52f),
-        horizonRgba = floatArrayOf(0.49f, 0.85f, 1.0f, 0.92f),
+        arabicName = "سماوي سيبراني",
+        primaryRgba = floatArrayOf(0.22f, 0.74f, 0.97f, 0.56f),
+        horizonRgba = floatArrayOf(0.49f, 0.85f, 1.0f, 0.94f),
         northRgba = floatArrayOf(1.0f, 0.28f, 0.34f, 0.98f),
         accentHex = 0xFF0284C7
     ),
     AVIATION_AMBER(
         displayName = "Aviation Amber",
-        primaryRgba = floatArrayOf(0.98f, 0.72f, 0.16f, 0.52f),
-        horizonRgba = floatArrayOf(1.0f, 0.84f, 0.38f, 0.92f),
+        arabicName = "كهرماني طيران",
+        primaryRgba = floatArrayOf(0.98f, 0.72f, 0.16f, 0.56f),
+        horizonRgba = floatArrayOf(1.0f, 0.84f, 0.38f, 0.94f),
         northRgba = floatArrayOf(1.0f, 0.30f, 0.25f, 0.98f),
         accentHex = 0xFFD97706
     ),
     TACTICAL_EMERALD(
         displayName = "Tactical Emerald",
-        primaryRgba = floatArrayOf(0.20f, 0.85f, 0.56f, 0.52f),
-        horizonRgba = floatArrayOf(0.42f, 0.96f, 0.70f, 0.92f),
+        arabicName = "زمردي ميداني",
+        primaryRgba = floatArrayOf(0.20f, 0.85f, 0.56f, 0.56f),
+        horizonRgba = floatArrayOf(0.42f, 0.96f, 0.70f, 0.94f),
         northRgba = floatArrayOf(1.0f, 0.32f, 0.36f, 0.98f),
         accentHex = 0xFF059669
+    ),
+    PURE_WHITE_GLASS(
+        displayName = "Pure White",
+        arabicName = "أبيض زجاجي",
+        primaryRgba = floatArrayOf(1.0f, 1.0f, 1.0f, 0.64f),
+        horizonRgba = floatArrayOf(1.0f, 1.0f, 1.0f, 0.98f),
+        northRgba = floatArrayOf(0.96f, 0.24f, 0.24f, 1.0f),
+        accentHex = 0xFF334155
+    ),
+    ASTROLABE_GOLD(
+        displayName = "Astrolabe Gold",
+        arabicName = "ذهبي إسطرلاب",
+        primaryRgba = floatArrayOf(0.98f, 0.75f, 0.18f, 0.64f),
+        horizonRgba = floatArrayOf(1.0f, 0.91f, 0.56f, 0.96f),
+        northRgba = floatArrayOf(0.96f, 0.25f, 0.37f, 1.0f),
+        accentHex = 0xFFB45309
+    ),
+    ARCTIC_M15_SKY(
+        displayName = "Arctic Sky",
+        arabicName = "أزرق جليدي",
+        primaryRgba = floatArrayOf(0.42f, 0.71f, 0.96f, 0.68f),
+        horizonRgba = floatArrayOf(0.88f, 0.95f, 1.0f, 0.96f),
+        northRgba = floatArrayOf(1.0f, 0.30f, 0.31f, 1.0f),
+        accentHex = 0xFF6BB6F5
+    ),
+    HIGH_SUN_MONO(
+        displayName = "High-Sun Mono",
+        arabicName = "شمس ساطعة",
+        primaryRgba = floatArrayOf(1.0f, 1.0f, 1.0f, 0.88f),
+        horizonRgba = floatArrayOf(1.0f, 0.92f, 0.0f, 1.0f),
+        northRgba = floatArrayOf(1.0f, 0.09f, 0.27f, 1.0f),
+        accentHex = 0xFFEAB308
+    ),
+    SUNSET_CORAL(
+        displayName = "Sunset Coral",
+        arabicName = "مرجاني دافئ",
+        primaryRgba = floatArrayOf(0.98f, 0.44f, 0.52f, 0.64f),
+        horizonRgba = floatArrayOf(1.0f, 0.80f, 0.83f, 0.96f),
+        northRgba = floatArrayOf(0.99f, 0.88f, 0.28f, 1.0f),
+        accentHex = 0xFFFB7185
+    ),
+    DEEP_SPACE_VIOLET(
+        displayName = "Space Violet",
+        arabicName = "بنفسجي فلكي",
+        primaryRgba = floatArrayOf(0.66f, 0.55f, 0.98f, 0.68f),
+        horizonRgba = floatArrayOf(0.77f, 0.71f, 0.99f, 0.96f),
+        northRgba = floatArrayOf(0.22f, 0.74f, 0.97f, 1.0f),
+        accentHex = 0xFF7C3AED
     )
 }
 
@@ -165,6 +232,7 @@ data class CompassSettings(
     val distanceUnit: DistanceUnit = DistanceUnit.KILOMETERS,
     val angleUnit: AngleUnit = AngleUnit.DEGREES_360,
     val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
+    val sphereLayout: SphereLayout = SphereLayout.CLASSIC_WIREFRAME,
     val showHorizonCities: Boolean = true,
     val showMountainPeaks: Boolean = true,
     val showLandmarks: Boolean = true,
