@@ -72,7 +72,34 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     TORCH("Torch", "الفلاش"),
     EXPOSURE("Exposure EV", "التعريض EV"),
     CLINOMETER("Slope / Height", "الميل والارتفاع"),
-    AR_PHOTO("AR Photo", "تصوير AR")
+    AR_PHOTO("AR Photo", "تصوير AR"),
+    // v1.6.0 Quick Dock Expansion (#1–#16)
+    TRIANGULATE("Triangulate", "تثليث هدف"),
+    COPY_GPS("Copy GPS", "نسخ الموقع"),
+    SOS_FLASH("SOS Flash", "وميض SOS"),
+    TARGET_CYCLE("Next/Clear", "الهدف التالي"),
+    NORTH_TOGGLE("True / Mag", "الشمال"),
+    HORIZON_LAYERS("Layers", "الطبقات"),
+    NIGHT_VISION("Night Red", "رؤية ليلية"),
+    CITY_LANG("AR / EN", "لغة المدن"),
+    HUD_RETICLE("HUD / Reticle", "شريط ومصوّب"),
+    CAM_ECO("Cam / Eco", "كاميرا/توفير"),
+    ANGLE_MEASURE("Angle A↔B", "زاوية A↔B"),
+    CALIBRATE_SENSOR("Calibrate µT", "معايرة µT"),
+    PARK_HOME("Park / Home", "موقع السيارة"),
+    FLAT_2D("Flat 2D", "بوصلة مسطّحة"),
+    TRIP_STATS("Trip Stats", "إحصاء الرحلة");
+
+    companion object {
+        val defaultPinned: Set<QuickTool> = linkedSetOf(
+            HIGH_CONTRAST,
+            QUICK_SEARCH,
+            MAP_PICKER,
+            HORIZON_LAYERS,
+            PARK_HOME,
+            TRIANGULATE
+        )
+    }
 }
 
 enum class SphereTheme(
@@ -154,5 +181,8 @@ data class CompassSettings(
     val autoCalibrationPrompt: Boolean = true,
     val showClinometer: Boolean = false,
     val enabledQuickTools: Set<QuickTool> = QuickTool.entries.toSet(),
+    val pinnedQuickTools: Set<QuickTool> = QuickTool.defaultPinned,
+    val compactDockWithMore: Boolean = true,
+    val parkedCarLocation: CityLocation? = null,
     val customWaypoints: List<CustomWaypoint> = emptyList()
 )

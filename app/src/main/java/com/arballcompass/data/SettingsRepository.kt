@@ -118,6 +118,9 @@ class SettingsRepository(context: Context) {
             autoCalibrationPrompt = prefs.getBoolean(KEY_AUTO_CALIB_PROMPT, true),
             showClinometer = prefs.getBoolean(KEY_CLINOMETER, false),
             enabledQuickTools = deserializeQuickTools(prefs.getString(KEY_QUICK_TOOLS, null), quickToolsVersion),
+            pinnedQuickTools = deserializePinnedQuickTools(prefs.getString(KEY_PINNED_QUICK_TOOLS, null)),
+            compactDockWithMore = prefs.getBoolean(KEY_COMPACT_DOCK, true),
+            parkedCarLocation = deserializeParkedCar(prefs.getString(KEY_PARKED_CAR, null)),
             customWaypoints = deserializeWaypoints(prefs.getString(KEY_CUSTOM_WAYPOINTS, "[]"))
         )
     }
@@ -172,6 +175,9 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_AUTO_CALIB_PROMPT, settings.autoCalibrationPrompt)
             .putBoolean(KEY_CLINOMETER, settings.showClinometer)
             .putString(KEY_QUICK_TOOLS, settings.enabledQuickTools.joinToString(",") { it.name })
+            .putString(KEY_PINNED_QUICK_TOOLS, settings.pinnedQuickTools.joinToString(",") { it.name })
+            .putBoolean(KEY_COMPACT_DOCK, settings.compactDockWithMore)
+            .putString(KEY_PARKED_CAR, serializeParkedCar(settings.parkedCarLocation))
             .putInt(KEY_QUICK_TOOLS_VERSION, CURRENT_QUICK_TOOLS_VERSION)
             .putString(KEY_CUSTOM_WAYPOINTS, serializeWaypoints(settings.customWaypoints))
             .apply()
@@ -191,7 +197,7 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.COURSE_LOCK)
             parsed.add(QuickTool.QR_SHARE)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 3) {
             parsed.add(QuickTool.FREEZE_FRAME)
             parsed.add(QuickTool.QUICK_SEARCH)
             parsed.add(QuickTool.MAP_PICKER)
@@ -199,7 +205,58 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.ROUTE_PLANNER)
             parsed.add(QuickTool.AUDIO_GUIDANCE)
         }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            listOf(
+                QuickTool.TRIANGULATE,
+                QuickTool.COPY_GPS,
+                QuickTool.SOS_FLASH,
+                QuickTool.TARGET_CYCLE,
+                QuickTool.NORTH_TOGGLE,
+                QuickTool.HORIZON_LAYERS,
+                QuickTool.NIGHT_VISION,
+                QuickTool.CITY_LANG,
+                QuickTool.HUD_RETICLE,
+                QuickTool.CAM_ECO,
+                QuickTool.ANGLE_MEASURE,
+                QuickTool.CALIBRATE_SENSOR,
+                QuickTool.PARK_HOME,
+                QuickTool.FLAT_2D,
+                QuickTool.TRIP_STATS
+            ).forEach { parsed.add(it) }
+        }
         return parsed
+    }
+
+    private fun deserializePinnedQuickTools(raw: String?): Set<QuickTool> {
+        if (raw == null) return QuickTool.defaultPinned
+        if (raw.isBlank()) return emptySet()
+        val parsed = raw.split(",")
+            .mapNotNull { name -> runCatching { QuickTool.valueOf(name.trim()) }.getOrNull() }
+            .toCollection(LinkedHashSet())
+        return if (parsed.isEmpty()) QuickTool.defaultPinned else parsed
+    }
+
+    private fun serializeParkedCar(city: CityLocation?): String {
+        if (city == null) return ""
+        return JSONObject().apply {
+            put("name", city.name)
+            put("lat", city.latitude)
+            put("lon", city.longitude)
+        }.toString()
+    }
+
+    private fun deserializeParkedCar(raw: String?): CityLocation? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            CityLocation(
+                name = obj.optString("name", "Parked Car"),
+                country = "Parked",
+                latitude = obj.getDouble("lat"),
+                longitude = obj.getDouble("lon"),
+                arabicName = "موقع السيارة"
+            )
+        }.getOrNull()
     }
 
     private fun deserializeHiddenCategories(raw: String?): Set<WaypointCategory> {
@@ -337,7 +394,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 3
+        const val CURRENT_QUICK_TOOLS_VERSION = 4
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -386,6 +443,9 @@ class SettingsRepository(context: Context) {
         const val KEY_AUTO_CALIB_PROMPT = "auto_calib_prompt"
         const val KEY_CLINOMETER = "clinometer"
         const val KEY_QUICK_TOOLS = "enabled_quick_tools"
+        const val KEY_PINNED_QUICK_TOOLS = "pinned_quick_tools"
+        const val KEY_COMPACT_DOCK = "compact_dock_with_more"
+        const val KEY_PARKED_CAR = "parked_car_location"
         const val KEY_QUICK_TOOLS_VERSION = "enabled_quick_tools_version"
         const val KEY_CUSTOM_WAYPOINTS = "custom_waypoints"
     }

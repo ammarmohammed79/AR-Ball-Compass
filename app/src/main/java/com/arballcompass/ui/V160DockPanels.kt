@@ -1,0 +1,890 @@
+package com.arballcompass.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arballcompass.geo.DockToolsMath
+import com.arballcompass.geo.NavigationExtrasMath
+import com.arballcompass.model.AppLanguage
+import com.arballcompass.model.CityLocation
+import com.arballcompass.model.CompassSettings
+import com.arballcompass.model.CompassUiState
+import com.arballcompass.model.QuickTool
+import com.arballcompass.sensor.OrientationMath
+import com.arballcompass.ui.theme.GpsGreen
+import com.arballcompass.ui.theme.InkMuted
+import com.arballcompass.ui.theme.InkPrimary
+import com.arballcompass.ui.theme.InkSecondary
+import com.arballcompass.ui.theme.LightSurfaceSoft
+import com.arballcompass.ui.theme.LightSurfaceWhite
+import com.arballcompass.ui.theme.NightRedBorder
+import com.arballcompass.ui.theme.NightRedInk
+import com.arballcompass.ui.theme.NightRedInkMuted
+import com.arballcompass.ui.theme.NightRedSurface
+import com.arballcompass.ui.theme.NightRedSurfaceSoft
+import com.arballcompass.ui.theme.NorthRed
+import com.arballcompass.ui.theme.WarnAmber
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Single source of truth describing a Quick Dock tool button for both the main bottom dock
+ * and the expandable "More" grid drawer.
+ */
+data class QuickDockItemSpec(
+    val tool: QuickTool,
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean,
+    val activeColor: Color,
+    val visible: Boolean = true,
+    val onClick: () -> Unit
+)
+
+/**
+ * Compact state & callback bundle wiring all v1.6.0 Quick Dock tools (#1–#16)
+ * into CompassHudOverlay without exploding composable parameter lists.
+ */
+data class QuickDockV160Controller(
+    val sosFlashEnabled: Boolean = false,
+    val manualFlat2DEnabled: Boolean = false,
+    val showLayersPanel: Boolean = false,
+    val showTriangulatePanel: Boolean = false,
+    val showAnglePanel: Boolean = false,
+    val showParkedCarPanel: Boolean = false,
+    val showTripStatsPanel: Boolean = false,
+    val showMoreSheet: Boolean = false,
+    val triStation1: DockToolsMath.TriangulationStation? = null,
+    val triOutcome: DockToolsMath.TriangulationOutcome? = null,
+    val anglePointA: Pair<Double, Double>? = null,
+    val angleRefDistMeters: Double? = null,
+    val tripStats: DockToolsMath.TripStatsState = DockToolsMath.TripStatsState(),
+    val tripNowMs: Long = System.currentTimeMillis(),
+    val onToggleTriangulate: () -> Unit = {},
+    val onCopyGps: () -> Unit = {},
+    val onToggleSosFlash: () -> Unit = {},
+    val onCycleOrClearTarget: () -> Unit = {},
+    val onToggleLayersPanel: () -> Unit = {},
+    val onToggleNightVision: () -> Unit = {},
+    val onToggleCityLang: () -> Unit = {},
+    val onCycleHudReticle: () -> Unit = {},
+    val onCycleCamEco: () -> Unit = {},
+    val onToggleAnglePanel: () -> Unit = {},
+    val onTapParkHome: () -> Unit = {},
+    val onToggleFlat2D: () -> Unit = {},
+    val onToggleTripStatsPanel: () -> Unit = {},
+    val onToggleMoreSheet: (Boolean) -> Unit = {},
+    val onTogglePinTool: (QuickTool) -> Unit = {},
+    val onToggleCompactDock: () -> Unit = {},
+    val onSettingsChanged: (CompassSettings) -> Unit = {},
+    val onSightTriPos1: () -> Unit = {},
+    val onSightTriPos2: () -> Unit = {},
+    val onTrackAndSaveTri: (DockToolsMath.TriangulationOutcome.Success) -> Unit = {},
+    val onResetTri: () -> Unit = {},
+    val onSetAngleA: () -> Unit = {},
+    val onClearAngleA: () -> Unit = {},
+    val onSelectAngleRefDist: (Double?) -> Unit = {},
+    val onTrackParkedCar: () -> Unit = {},
+    val onUpdateParkedCar: () -> Unit = {},
+    val onClearParkedCar: () -> Unit = {},
+    val onResetTripStats: () -> Unit = {},
+    val onCloseActivePanel: () -> Unit = {}
+)
+
+/**
+ * #11 Smart Organized Quick Dock "More" Drawer with 1-tap execution + Pin/Unpin to Main Dock.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickDockMoreSheet(
+    items: List<QuickDockItemSpec>,
+    pinnedTools: Set<QuickTool>,
+    compactDockWithMore: Boolean,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onTogglePin: (QuickTool) -> Unit,
+    onToggleCompactMode: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface else LightSurfaceWhite
+    val cardSoft = if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFE2E8F0)
+
+    var pinEditMode by remember { mutableStateOf(false) }
+    val visibleItems = items.filter { it.visible }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = bg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = AppStrings.pick(appLang, "Quick Dock Tools", "أدوات الشريط السريع"),
+                        color = ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (pinEditMode) {
+                            AppStrings.pick(appLang, "Tap any tool to pin/unpin it on the main bar", "اضغط على أي أداة لتثبيتها أو إزالتها من الشريط الرئيسي")
+                        } else {
+                            AppStrings.pick(appLang, "${pinnedTools.size} pinned on main bar • ${visibleItems.size} tools", "${pinnedTools.size} مثبتة في الشريط • ${visibleItems.size} أداة")
+                        },
+                        color = inkSub,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (pinEditMode) accent else cardSoft)
+                            .border(1.dp, if (pinEditMode) accent else border, RoundedCornerShape(10.dp))
+                            .clickable { pinEditMode = !pinEditMode }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = null,
+                                tint = if (pinEditMode) Color.White else ink,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (pinEditMode) AppStrings.pick(appLang, "Done", "تم") else AppStrings.pick(appLang, "Pin", "تثبيت"),
+                                color = if (pinEditMode) Color.White else ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardSoft)
+                            .border(1.dp, border, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleCompactMode)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (compactDockWithMore) AppStrings.pick(appLang, "Compact", "مضغوط") else AppStrings.pick(appLang, "Show All", "الكل"),
+                            color = ink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = border)
+
+            // 4-column responsive tool grid
+            visibleItems.chunked(4).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { spec ->
+                        val isPinned = spec.tool in pinnedTools
+                        val tileBg = when {
+                            pinEditMode && isPinned -> accent.copy(alpha = 0.16f)
+                            !pinEditMode && spec.active -> spec.activeColor.copy(alpha = 0.16f)
+                            else -> cardSoft
+                        }
+                        val tileBorder = when {
+                            pinEditMode && isPinned -> accent
+                            !pinEditMode && spec.active -> spec.activeColor
+                            else -> border
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(tileBg)
+                                .border(
+                                    width = if ((pinEditMode && isPinned) || (!pinEditMode && spec.active)) 1.5.dp else 1.dp,
+                                    color = tileBorder,
+                                    shape = RoundedCornerShape(13.dp)
+                                )
+                                .clickable {
+                                    if (pinEditMode) {
+                                        onTogglePin(spec.tool)
+                                    } else {
+                                        spec.onClick()
+                                        onDismiss()
+                                    }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp)
+                        ) {
+                            if (isPinned) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = "Pinned",
+                                    tint = if (nightRed) NightRedInk else accent,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(11.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = spec.icon,
+                                    contentDescription = spec.label,
+                                    tint = if (!pinEditMode && spec.active) spec.activeColor else ink,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = spec.label,
+                                    color = if (!pinEditMode && spec.active) spec.activeColor else ink,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (spec.active || isPinned) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    repeat(4 - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * #6 Quick Horizon Layers & Range Panel floating directly above the Dock.
+ */
+@Composable
+fun QuickLayersPanel(
+    settings: CompassSettings,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onSettingsChanged: (CompassSettings) -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.94f) else Color(0xF5FFFFFF)
+    val soft = if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = AppStrings.pick(appLang, "Quick Horizon Layers", "طبقات الأفق السريعة"),
+                color = ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        val toggles = listOf(
+            Triple(AppStrings.pick(appLang, "Cities", "المدن"), settings.showHorizonCities) {
+                onSettingsChanged(settings.copy(showHorizonCities = !settings.showHorizonCities))
+            },
+            Triple(AppStrings.pick(appLang, "Peaks", "القمم"), settings.showMountainPeaks) {
+                onSettingsChanged(settings.copy(showMountainPeaks = !settings.showMountainPeaks))
+            },
+            Triple(AppStrings.pick(appLang, "Landmarks", "المعالم"), settings.showLandmarks) {
+                onSettingsChanged(settings.copy(showLandmarks = !settings.showLandmarks))
+            },
+            Triple(AppStrings.pick(appLang, "Airports", "المطارات"), settings.showAirports) {
+                onSettingsChanged(settings.copy(showAirports = !settings.showAirports))
+            },
+            Triple(AppStrings.pick(appLang, "Sun/Moon", "الشمس/القمر"), settings.showSunMoonPath) {
+                onSettingsChanged(settings.copy(showSunMoonPath = !settings.showSunMoonPath))
+            },
+            Triple(AppStrings.pick(appLang, "Stars", "النجوم"), settings.showStarsOverlay) {
+                onSettingsChanged(settings.copy(showStarsOverlay = !settings.showStarsOverlay))
+            }
+        )
+
+        toggles.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                row.forEach { (label, active, action) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) accent.copy(alpha = 0.16f) else soft)
+                            .border(if (active) 1.5.dp else 1.dp, if (active) accent else border, RoundedCornerShape(10.dp))
+                            .clickable(onClick = action)
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) (if (nightRed) NightRedInk else accent) else inkSub,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = AppStrings.pick(appLang, "Range:", "المدى:"),
+                color = inkSub,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            listOf(100f, 300f, 600f, 1500f).forEach { km ->
+                val sel = abs(settings.horizonRangeKm - km) < 25f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (sel) accent else soft)
+                        .clickable { onSettingsChanged(settings.copy(horizonRangeKm = km)) }
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${km.toInt()}km",
+                        color = if (sel) Color.White else ink,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * #1 2-Point Bearing Triangulation floating surveyor panel.
+ */
+@Composable
+fun TriangulationPanel(
+    uiState: CompassUiState,
+    settings: CompassSettings,
+    station1: DockToolsMath.TriangulationStation?,
+    outcome: DockToolsMath.TriangulationOutcome?,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onSightPos1: () -> Unit,
+    onSightPos2: () -> Unit,
+    onTrackAndSave: (DockToolsMath.TriangulationOutcome.Success) -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.94f) else Color(0xF5FFFFFF)
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = AppStrings.pick(appLang, "2-Point Bearing Triangulation", "التقاطع التثليثي لهدف بعيد"),
+                    color = ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        when (outcome) {
+            is DockToolsMath.TriangulationOutcome.Success -> {
+                Text(
+                    text = String.format(Locale.US, "Target: %.5f°, %.5f°", outcome.targetLatitude, outcome.targetLongitude),
+                    color = if (nightRed) NightRedInk else GpsGreen,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "Dist P2: ${DockToolsMath.formatCompactDistance(outcome.distanceFromStation2M, settings.distanceUnit)} • Base: ${DockToolsMath.formatCompactDistance(outcome.baselineMeters, settings.distanceUnit)} • Δ ${String.format(Locale.US, "%.1f°", outcome.intersectionAngleDeg)}",
+                    color = inkSub,
+                    fontSize = 11.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onTrackAndSave(outcome) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = NorthRed),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            AppStrings.pick(appLang, "Track Red Line & Save", "رسم الخط الأحمر وحفظ"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    OutlinedButton(onClick = onReset, shape = RoundedCornerShape(10.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            is DockToolsMath.TriangulationOutcome.Error -> {
+                Text(text = outcome.message, color = NorthRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onSightPos2, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
+                        Text(AppStrings.pick(appLang, "Re-Sight Pos 2", "إعادة رصد الموقع 2"), fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onReset, shape = RoundedCornerShape(10.dp)) {
+                        Text(AppStrings.pick(appLang, "Reset", "إعادة"), fontSize = 12.sp)
+                    }
+                }
+            }
+            null -> {
+                val loc = uiState.location
+                val liveBrg = uiState.trueAzimuthDeg.toDouble()
+                if (station1 == null) {
+                    Text(
+                        text = AppStrings.pick(
+                            appLang,
+                            "Aim at distant target (${String.format(Locale.US, "%05.1f° T", liveBrg)}) and capture Pos 1.",
+                            "صوّب نحو الهدف البعيد (${String.format(Locale.US, "%05.1f°", liveBrg)}) ثم احفظ الموقع 1."
+                        ),
+                        color = inkSub,
+                        fontSize = 11.sp
+                    )
+                    Button(
+                        onClick = onSightPos1,
+                        enabled = loc.hasFix,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (loc.hasFix) AppStrings.pick(appLang, "1. Sight Target (Pos 1)", "1. رصد الهدف (الموقع 1)")
+                            else AppStrings.pick(appLang, "Waiting for GPS Fix…", "بانتظار إشارة GPS…"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    val movedM = if (loc.hasFix) {
+                        DockToolsMath.haversineMeters(station1.latitude, station1.longitude, loc.latitude, loc.longitude)
+                    } else 0.0
+                    val convDeg = abs(DockToolsMath.shortestAngleDeltaDeg(station1.trueBearingDeg, liveBrg))
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "Pos 1: %05.1f°  •  Moved %.1fm  •  Angle Δ %.1f°",
+                            station1.trueBearingDeg, movedM, convDeg
+                        ),
+                        color = if (convDeg in 20.0..160.0) GpsGreen else WarnAmber,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = onSightPos2,
+                            enabled = loc.hasFix,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(AppStrings.pick(appLang, "2. Sight Target (Pos 2)", "2. رصد الهدف (الموقع 2)"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = onReset, shape = RoundedCornerShape(10.dp)) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * #12 Angular Span A↔B floating measurement panel.
+ */
+@Composable
+fun AngleMeasurePanel(
+    currentAzimuthDeg: Double,
+    currentPitchDeg: Double,
+    pointA: Pair<Double, Double>?,
+    referenceDistMeters: Double?,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onSetPointA: () -> Unit,
+    onClearPointA: () -> Unit,
+    onSelectRefDist: (Double?) -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.94f) else Color(0xF5FFFFFF)
+    val soft = if (nightRed) NightRedSurfaceSoft else LightSurfaceSoft
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    val span = pointA?.let { (azA, elA) ->
+        DockToolsMath.computeAngularSpan(azA, elA, currentAzimuthDeg, currentPitchDeg, referenceDistMeters)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.Straighten, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = AppStrings.pick(appLang, "Angle Span (A ↔ B)", "قياس الزاوية بين نقطتين A↔B"),
+                    color = ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        if (span == null) {
+            Text(
+                text = AppStrings.pick(appLang, "Aim at Point A and tap Lock Point A, then pan to Point B.", "صوّب نحو النقطة A واضغط تثبيت، ثم حرّك الهاتف للنقطة B."),
+                color = inkSub,
+                fontSize = 11.sp
+            )
+            Button(onClick = onSetPointA, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                Text(AppStrings.pick(appLang, "Lock Point A", "تثبيت النقطة A"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                MetricCol("ΔAz", String.format(Locale.US, "%.1f°", span.deltaAzimuthDeg), accent, inkSub)
+                MetricCol("ΔElev", String.format(Locale.US, "%.1f°", span.deltaElevationDeg), accent, inkSub)
+                MetricCol("Δ3D", String.format(Locale.US, "%.1f°", span.total3DAngleDeg), ink, inkSub)
+                if (span.estimatedTotalSpanMeters != null) {
+                    MetricCol("Size", String.format(Locale.US, "%.1fm", span.estimatedTotalSpanMeters), GpsGreen, inkSub)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Dist:", color = inkSub, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                listOf(null to "Off", 10.0 to "10m", 50.0 to "50m", 100.0 to "100m", 500.0 to "500m").forEach { (d, lbl) ->
+                    val sel = referenceDistMeters == d
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (sel) accent else soft)
+                            .clickable { onSelectRefDist(d) }
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lbl, color = if (sel) Color.White else ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onSetPointA, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
+                    Text(AppStrings.pick(appLang, "Re-Lock A", "إعادة A"), fontSize = 12.sp)
+                }
+                TextButton(onClick = onClearPointA) {
+                    Text(AppStrings.pick(appLang, "Clear", "مسح"), color = NorthRed, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * #14 Parked Car / Home quick return panel.
+ */
+@Composable
+fun ParkedCarPanel(
+    parkedCar: CityLocation,
+    uiState: CompassUiState,
+    settings: CompassSettings,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onTrackRedLine: () -> Unit,
+    onUpdateHere: () -> Unit,
+    onClearSpot: () -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.94f) else Color(0xF5FFFFFF)
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    val distM = if (uiState.location.hasFix) {
+        DockToolsMath.haversineMeters(
+            uiState.location.latitude, uiState.location.longitude,
+            parkedCar.latitude, parkedCar.longitude
+        )
+    } else null
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.DirectionsCar, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                Column {
+                    Text(
+                        text = AppStrings.pick(appLang, "Parked Car / Home Spot", "موقع السيارة / نقطة الانطلاق"),
+                        color = ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (distM != null) {
+                            "${DockToolsMath.formatCompactDistance(distM, settings.distanceUnit)} • ${DockToolsMath.formatWalkingEta(distM)}"
+                        } else {
+                            String.format(Locale.US, "%.5f, %.5f", parkedCar.latitude, parkedCar.longitude)
+                        },
+                        color = if (nightRed) NightRedInk else GpsGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onTrackRedLine,
+                modifier = Modifier.weight(1.3f),
+                colors = ButtonDefaults.buttonColors(containerColor = NorthRed),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(AppStrings.pick(appLang, "Red Line Back", "الخط الأحمر للعودة"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = onUpdateHere, modifier = Modifier.weight(0.9f), shape = RoundedCornerShape(10.dp)) {
+                Text(AppStrings.pick(appLang, "Update", "تحديث"), fontSize = 11.sp)
+            }
+            TextButton(onClick = onClearSpot) {
+                Text(AppStrings.pick(appLang, "Clear", "حذف"), color = NorthRed, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/**
+ * #16 Live Trip Computer statistics panel.
+ */
+@Composable
+fun TripStatsPanel(
+    tripStats: DockToolsMath.TripStatsState,
+    currentSpeedMps: Float,
+    settings: CompassSettings,
+    nowMs: Long,
+    nightRed: Boolean,
+    appLang: AppLanguage,
+    onResetTrip: () -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg = if (nightRed) NightRedSurface.copy(alpha = 0.94f) else Color(0xF5FFFFFF)
+    val ink = if (nightRed) NightRedInk else InkPrimary
+    val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
+    val border = if (nightRed) NightRedBorder else Color(0xFFDDE5F0)
+
+    val distStr = DockToolsMath.formatCompactDistance(tripStats.totalDistanceMeters, settings.distanceUnit)
+    val avgSpd = NavigationExtrasMath.formatSpeed(tripStats.averageSpeedMps(nowMs), settings.distanceUnit)
+    val maxSpd = NavigationExtrasMath.formatSpeed(maxOf(tripStats.maxSpeedMps, currentSpeedMps), settings.distanceUnit)
+    val minAlt = tripStats.minAltitudeMeters?.let { OrientationMath.formatAltitude(it, settings.altitudeUnit) } ?: "—"
+    val maxAlt = tripStats.maxAltitudeMeters?.let { OrientationMath.formatAltitude(it, settings.altitudeUnit) } ?: "—"
+    val durStr = DockToolsMath.formatDuration(nowMs - tripStats.startTimeMs)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = AppStrings.pick(appLang, "Live Trip Stats • $durStr", "إحصائيات الرحلة • $durStr"),
+                color = ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onResetTrip) {
+                    Text(AppStrings.pick(appLang, "Reset", "تصفير"), color = NorthRed, fontSize = 11.sp)
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = inkSub, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MetricCol(AppStrings.pick(appLang, "Distance", "المسافة"), distStr, accent, inkSub)
+            MetricCol(AppStrings.pick(appLang, "Avg Speed", "المتوسط"), avgSpd, ink, inkSub)
+            MetricCol(AppStrings.pick(appLang, "Max Speed", "القصوى"), maxSpd, GpsGreen, inkSub)
+            MetricCol(AppStrings.pick(appLang, "Alt Min/Max", "الارتفاع"), "$minAlt/$maxAlt", inkSub, inkSub)
+        }
+    }
+}
+
+@Composable
+private fun MetricCol(label: String, value: String, valueColor: Color, labelColor: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = labelColor, fontSize = 10.sp)
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}

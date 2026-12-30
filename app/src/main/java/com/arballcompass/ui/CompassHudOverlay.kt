@@ -22,14 +22,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsNotFixed
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -38,18 +47,22 @@ import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -77,12 +90,14 @@ import com.arballcompass.geo.GeoMath
 import com.arballcompass.geo.NavigationExtrasMath
 import com.arballcompass.geo.OpticalAlignmentMath
 import com.arballcompass.model.AudioGuidanceMode
+import com.arballcompass.model.CityNameLanguage
 import com.arballcompass.model.CompassSettings
 import com.arballcompass.model.CompassUiState
 import com.arballcompass.model.EmfStatus
 import com.arballcompass.model.LockedTargetInfo
 import com.arballcompass.model.MarkerKind
 import com.arballcompass.model.NorthMode
+import com.arballcompass.model.QuickTool
 import com.arballcompass.model.ResolvedCityMarker
 import com.arballcompass.model.ReticleStyle
 import com.arballcompass.model.SensorAccuracy
@@ -177,6 +192,7 @@ fun CompassHudOverlay(
     onOpenSettings: () -> Unit,
     onOpenCalibration: () -> Unit,
     onRequestPermissions: () -> Unit,
+    dockV160: QuickDockV160Controller = QuickDockV160Controller(),
     modifier: Modifier = Modifier
 ) {
     val isLiveCamera = settings.arCameraEnabled && hasCameraPermission
@@ -560,7 +576,368 @@ fun CompassHudOverlay(
                 )
             }
 
-            // Middle dock row: Mini 360° Polar Radar (left) + Customizable Quick AR Tools (right)
+            // v1.6.0 Quick Dock Floating Tool Panels (#1, #6, #12, #14, #16)
+            if (dockV160.showLayersPanel) {
+                QuickLayersPanel(
+                    settings = settings,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onSettingsChanged = dockV160.onSettingsChanged,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showTriangulatePanel) {
+                TriangulationPanel(
+                    uiState = uiState,
+                    settings = settings,
+                    station1 = dockV160.triStation1,
+                    outcome = dockV160.triOutcome,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onSightPos1 = dockV160.onSightTriPos1,
+                    onSightPos2 = dockV160.onSightTriPos2,
+                    onTrackAndSave = dockV160.onTrackAndSaveTri,
+                    onReset = dockV160.onResetTri,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showAnglePanel) {
+                AngleMeasurePanel(
+                    currentAzimuthDeg = uiState.trueAzimuthDeg.toDouble(),
+                    currentPitchDeg = uiState.pitchDeg.toDouble(),
+                    pointA = dockV160.anglePointA,
+                    referenceDistMeters = dockV160.angleRefDistMeters,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onSetPointA = dockV160.onSetAngleA,
+                    onClearPointA = dockV160.onClearAngleA,
+                    onSelectRefDist = dockV160.onSelectAngleRefDist,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showParkedCarPanel && settings.parkedCarLocation != null) {
+                ParkedCarPanel(
+                    parkedCar = settings.parkedCarLocation,
+                    uiState = uiState,
+                    settings = settings,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onTrackRedLine = dockV160.onTrackParkedCar,
+                    onUpdateHere = dockV160.onUpdateParkedCar,
+                    onClearSpot = dockV160.onClearParkedCar,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+            if (dockV160.showTripStatsPanel) {
+                TripStatsPanel(
+                    tripStats = dockV160.tripStats,
+                    currentSpeedMps = uiState.location.speedMps,
+                    settings = settings,
+                    nowMs = dockV160.tripNowMs,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onResetTrip = dockV160.onResetTripStats,
+                    onClose = dockV160.onCloseActivePanel
+                )
+            }
+
+            // Middle dock row: Mini 360° Polar Radar (left) + Smart Customizable Quick AR Tools (right)
+            val enabledTools = settings.enabledQuickTools
+            val audioOn = settings.audioGuidanceMode != AudioGuidanceMode.OFF
+            val emfUt = uiState.magneticFieldMicroTesla.roundToInt()
+            val emfWarn = uiState.emfStatus != EmfStatus.NORMAL || uiState.accuracy == SensorAccuracy.LOW || uiState.accuracy == SensorAccuracy.UNRELIABLE
+
+            val allDockSpecs = listOf(
+                QuickDockItemSpec(
+                    tool = QuickTool.HIGH_CONTRAST,
+                    icon = Icons.Rounded.Contrast,
+                    label = AppStrings.pick(appLang, "Contrast", "تباين"),
+                    active = settings.highContrastMode,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0F172A),
+                    onClick = onToggleHighContrast
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.QUICK_SEARCH,
+                    icon = Icons.Rounded.Search,
+                    label = AppStrings.pick(appLang, "Search", "بحث"),
+                    active = settings.hiddenWaypointCategories.isNotEmpty(),
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onOpenQuickSearch
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.MAP_PICKER,
+                    icon = Icons.Rounded.Map,
+                    label = AppStrings.pick(appLang, "Map", "خريطة"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
+                    onClick = onOpenMapPicker
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.HORIZON_LAYERS,
+                    icon = Icons.Rounded.Layers,
+                    label = AppStrings.pick(appLang, "Layers", "طبقات"),
+                    active = dockV160.showLayersPanel,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onToggleLayersPanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PARK_HOME,
+                    icon = Icons.Rounded.DirectionsCar,
+                    label = AppStrings.pick(appLang, if (settings.parkedCarLocation != null) "Car" else "Park", "السيارة"),
+                    active = settings.parkedCarLocation != null || dockV160.showParkedCarPanel,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
+                    onClick = dockV160.onTapParkHome
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.TRIANGULATE,
+                    icon = Icons.Rounded.GpsFixed,
+                    label = AppStrings.pick(appLang, "Triang.", "تثليث"),
+                    active = dockV160.showTriangulatePanel || dockV160.triStation1 != null,
+                    activeColor = if (nightRed) NightRedInk else NorthRed,
+                    onClick = dockV160.onToggleTriangulate
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.FREEZE_FRAME,
+                    icon = if (isFrozen) Icons.Rounded.PlayCircle else Icons.Rounded.PauseCircle,
+                    label = if (isFrozen) AppStrings.pick(appLang, "Resume", "استئناف") else AppStrings.pick(appLang, "Freeze", "تجميد"),
+                    active = isFrozen,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = onToggleFreeze
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.COPY_GPS,
+                    icon = Icons.Rounded.ContentCopy,
+                    label = AppStrings.pick(appLang, "Copy", "نسخ"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onCopyGps
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.NORTH_TOGGLE,
+                    icon = Icons.Rounded.Public,
+                    label = if (settings.northMode == NorthMode.TRUE_NORTH) "True N" else "Mag N",
+                    active = settings.northMode == NorthMode.TRUE_NORTH,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onToggleNorthMode
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.TARGET_CYCLE,
+                    icon = Icons.Rounded.SkipNext,
+                    label = AppStrings.pick(appLang, if (settings.trackedCities.size > 1) "Next" else "Clear", "الهدف"),
+                    active = settings.trackedCities.isNotEmpty(),
+                    activeColor = if (nightRed) NightRedInk else NorthRed,
+                    onClick = dockV160.onCycleOrClearTarget
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.NIGHT_VISION,
+                    icon = Icons.Rounded.DarkMode,
+                    label = AppStrings.pick(appLang, "Night", "ليلي"),
+                    active = nightRed,
+                    activeColor = NightRedInk,
+                    onClick = dockV160.onToggleNightVision
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.CITY_LANG,
+                    icon = Icons.Rounded.Translate,
+                    label = if (settings.cityNameLanguage == CityNameLanguage.ARABIC) "عربي" else "EN",
+                    active = settings.cityNameLanguage == CityNameLanguage.ARABIC,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onToggleCityLang
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.HUD_RETICLE,
+                    icon = Icons.Rounded.CenterFocusStrong,
+                    label = AppStrings.pick(appLang, "HUD", "شريط"),
+                    active = settings.showAviationTape || settings.reticleStyle != ReticleStyle.STANDARD,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onCycleHudReticle
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.CAM_ECO,
+                    icon = Icons.Rounded.BatterySaver,
+                    label = when {
+                        !settings.arCameraEnabled -> AppStrings.pick(appLang, "NoCam", "بلا كاميرا")
+                        settings.ecoMode30Fps -> "Eco30"
+                        else -> "60fps"
+                    },
+                    active = !settings.arCameraEnabled || settings.ecoMode30Fps,
+                    activeColor = if (nightRed) NightRedInk else GpsGreen,
+                    onClick = dockV160.onCycleCamEco
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.ANGLE_MEASURE,
+                    icon = Icons.Rounded.Straighten,
+                    label = AppStrings.pick(appLang, "Angle", "زاوية"),
+                    active = dockV160.showAnglePanel || dockV160.anglePointA != null,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = dockV160.onToggleAnglePanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.CALIBRATE_SENSOR,
+                    icon = Icons.Rounded.Sensors,
+                    label = if (emfUt > 0) "${emfUt}µT" else AppStrings.pick(appLang, "Calib", "معايرة"),
+                    active = emfWarn,
+                    activeColor = if (nightRed) NightRedInk else WarnAmber,
+                    onClick = onOpenCalibration
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.FLAT_2D,
+                    icon = Icons.Rounded.Explore,
+                    label = AppStrings.pick(appLang, "Flat 2D", "مسطّحة"),
+                    active = dockV160.manualFlat2DEnabled,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onToggleFlat2D
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.TRIP_STATS,
+                    icon = Icons.Rounded.Timeline,
+                    label = AppStrings.pick(appLang, "Trip", "الرحلة"),
+                    active = dockV160.showTripStatsPanel,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = dockV160.onToggleTripStatsPanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.SOS_FLASH,
+                    icon = Icons.Rounded.Sos,
+                    label = "SOS",
+                    active = dockV160.sosFlashEnabled,
+                    activeColor = NorthRed,
+                    visible = isLiveCamera && cameraCapabilities.hasFlashUnit,
+                    onClick = dockV160.onToggleSosFlash
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.QR_SCANNER,
+                    icon = Icons.Rounded.QrCodeScanner,
+                    label = AppStrings.pick(appLang, "Scan", "مسح QR"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
+                    onClick = onOpenQrScanner
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.ROUTE_PLANNER,
+                    icon = Icons.Rounded.Route,
+                    label = AppStrings.pick(appLang, "Route", "مسار"),
+                    active = settings.routeStops.isNotEmpty(),
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = onOpenRoutePlanner
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.AUDIO_GUIDANCE,
+                    icon = if (audioOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                    label = AppStrings.pick(
+                        appLang,
+                        if (audioOn) settings.audioGuidanceMode.shortLabel else "Audio",
+                        if (audioOn) settings.audioGuidanceMode.arabicName.take(6) else "صوت"
+                    ),
+                    active = audioOn,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                    onClick = onCycleAudioGuidance
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.COURSE_LOCK,
+                    icon = Icons.Rounded.Navigation,
+                    label = AppStrings.pick(appLang, "Course", "مسار ثابت"),
+                    active = courseLockDisplayAzimuthDeg != null,
+                    activeColor = if (nightRed) NightRedInk else if (courseDriftState?.isOffCourse == true) NorthRed else GpsGreen,
+                    onClick = onToggleCourseLock
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.QR_SHARE,
+                    icon = Icons.Rounded.QrCode2,
+                    label = "QR",
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onOpenQrShareCurrent
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.QIBLA,
+                    icon = Icons.Rounded.Explore,
+                    label = AppStrings.pick(appLang, "Qibla", "قبلة"),
+                    active = settings.qiblaModeEnabled,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
+                    onClick = onToggleQibla
+                ),
+                // Sun/Moon path thickness button: NEVER turns orange when tapped (user preference)
+                QuickDockItemSpec(
+                    tool = QuickTool.SUN_MOON_WIDTH,
+                    icon = Icons.Rounded.LineWeight,
+                    label = AppStrings.pick(
+                        appLang,
+                        settings.pathThickness.shortLabel,
+                        settings.pathThickness.arabicName
+                    ),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onCyclePathThickness
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PIN_WAYPOINT,
+                    icon = Icons.Rounded.AddLocationAlt,
+                    label = AppStrings.pick(appLang, "Pin", "موقع"),
+                    active = settings.customWaypoints.isNotEmpty(),
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
+                    onClick = onOpenSaveWaypoint
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.BACKTRACK_TRAIL,
+                    icon = Icons.Rounded.Route,
+                    label = AppStrings.pick(appLang, "Trail", "مسار"),
+                    active = isBacktrackRecording,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                    onClick = onToggleBacktrack
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.BEARING_LOCK,
+                    icon = if (lockedBearingA != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    label = AppStrings.pick(appLang, "Hold", "قفل"),
+                    active = lockedBearingA != null,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onToggleBearingLock
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.TORCH,
+                    icon = if (torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                    label = AppStrings.pick(appLang, "Torch", "فلاش"),
+                    active = torchEnabled,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
+                    visible = isLiveCamera && cameraCapabilities.hasFlashUnit,
+                    onClick = onToggleTorch
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.EXPOSURE,
+                    icon = Icons.Rounded.Brightness6,
+                    label = "EV",
+                    active = showExposureBar || exposureIndex != 0,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    visible = isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex,
+                    onClick = onToggleExposureBar
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.CLINOMETER,
+                    icon = Icons.Rounded.Straighten,
+                    label = AppStrings.pick(appLang, "Slope", "ميل"),
+                    active = settings.showClinometer,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onToggleClinometer
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.AR_PHOTO,
+                    icon = Icons.Rounded.PhotoCamera,
+                    label = AppStrings.pick(appLang, "Snap", "صورة"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = onCaptureArPhoto
+                )
+            ).filter { it.tool in enabledTools && it.visible }
+
+            val barSpecs = if (settings.compactDockWithMore) {
+                allDockSpecs.filter { it.tool in settings.pinnedQuickTools }.ifEmpty { allDockSpecs.take(6) }
+            } else {
+                allDockSpecs
+            }
+            val anyHiddenToolActive = settings.compactDockWithMore &&
+                allDockSpecs.any { it.tool !in settings.pinnedQuickTools && it.active }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -577,7 +954,6 @@ fun CompassHudOverlay(
                     )
                 }
 
-                val enabledTools = settings.enabledQuickTools
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -585,232 +961,44 @@ fun CompassHudOverlay(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (com.arballcompass.model.QuickTool.HIGH_CONTRAST in enabledTools) {
+                    barSpecs.forEach { spec ->
                         QuickRoundToolButton(
-                            icon = Icons.Rounded.Contrast,
-                            contentDescription = "Increase Contrast",
-                            label = AppStrings.pick(appLang, "Contrast", "تباين"),
-                            active = settings.highContrastMode,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF0F172A),
+                            icon = spec.icon,
+                            contentDescription = spec.label,
+                            label = spec.label,
+                            active = spec.active,
+                            activeColor = spec.activeColor,
                             nightRed = nightRed,
                             highContrast = highContrast,
-                            onClick = onToggleHighContrast
+                            onClick = spec.onClick
                         )
                     }
-                    if (com.arballcompass.model.QuickTool.FREEZE_FRAME in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = if (isFrozen) Icons.Rounded.PlayCircle else Icons.Rounded.PauseCircle,
-                            contentDescription = "Freeze Frame",
-                            label = if (isFrozen) AppStrings.pick(appLang, "Resume", "استئناف") else AppStrings.pick(appLang, "Freeze", "تجميد"),
-                            active = isFrozen,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleFreeze
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.QUICK_SEARCH in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Search,
-                            contentDescription = "Quick Search",
-                            label = AppStrings.pick(appLang, "Search", "بحث"),
-                            active = settings.hiddenWaypointCategories.isNotEmpty(),
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenQuickSearch
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.MAP_PICKER in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Map,
-                            contentDescription = "Interactive Map Picker",
-                            label = AppStrings.pick(appLang, "Map", "خريطة"),
-                            active = false,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenMapPicker
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.QR_SCANNER in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.QrCodeScanner,
-                            contentDescription = "Scan QR Target",
-                            label = AppStrings.pick(appLang, "Scan", "مسح QR"),
-                            active = false,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenQrScanner
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.ROUTE_PLANNER in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Route,
-                            contentDescription = "Multi-Stop Route",
-                            label = AppStrings.pick(appLang, "Route", "مسار"),
-                            active = settings.routeStops.isNotEmpty(),
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenRoutePlanner
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.AUDIO_GUIDANCE in enabledTools) {
-                        val audioOn = settings.audioGuidanceMode != AudioGuidanceMode.OFF
-                        QuickRoundToolButton(
-                            icon = if (audioOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                            contentDescription = "Audio & Sonar Guidance",
-                            label = AppStrings.pick(
-                                appLang,
-                                if (audioOn) settings.audioGuidanceMode.shortLabel else "Audio",
-                                if (audioOn) settings.audioGuidanceMode.arabicName.take(6) else "صوت"
-                            ),
-                            active = audioOn,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onCycleAudioGuidance
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.COURSE_LOCK in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Navigation,
-                            contentDescription = "Course Lock",
-                            label = AppStrings.pick(appLang, "Course", "مسار ثابت"),
-                            active = courseLockDisplayAzimuthDeg != null,
-                            activeColor = if (nightRed) NightRedInk else if (courseDriftState?.isOffCourse == true) NorthRed else GpsGreen,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleCourseLock
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.QR_SHARE in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.QrCode2,
-                            contentDescription = "QR Location Share",
-                            label = "QR",
-                            active = false,
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenQrShareCurrent
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.QIBLA in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Explore,
-                            contentDescription = "Qibla",
-                            label = AppStrings.pick(appLang, "Qibla", "قبلة"),
-                            active = settings.qiblaModeEnabled,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF059669),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleQibla
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.SUN_MOON_WIDTH in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.LineWeight,
-                            contentDescription = "Sun & Moon Width",
-                            label = AppStrings.pick(
-                                appLang,
-                                settings.pathThickness.shortLabel,
-                                settings.pathThickness.arabicName
-                            ),
-                            active = settings.pathThickness != com.arballcompass.model.PathThickness.MEDIUM,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onCyclePathThickness
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.PIN_WAYPOINT in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.AddLocationAlt,
-                            contentDescription = "Save Waypoint",
-                            label = AppStrings.pick(appLang, "Pin", "موقع"),
-                            active = settings.customWaypoints.isNotEmpty(),
-                            activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onOpenSaveWaypoint
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.BACKTRACK_TRAIL in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Route,
-                            contentDescription = "Backtrack Trail",
-                            label = AppStrings.pick(appLang, "Trail", "مسار"),
-                            active = isBacktrackRecording,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleBacktrack
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.BEARING_LOCK in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = if (lockedBearingA != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                            contentDescription = "Bearing Lock",
-                            label = AppStrings.pick(appLang, "Hold", "قفل"),
-                            active = lockedBearingA != null,
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleBearingLock
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.TORCH in enabledTools && isLiveCamera && cameraCapabilities.hasFlashUnit) {
-                        QuickRoundToolButton(
-                            icon = if (torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                            contentDescription = "Torch",
-                            label = AppStrings.pick(appLang, "Torch", "فلاش"),
-                            active = torchEnabled,
-                            activeColor = if (nightRed) NightRedInk else Color(0xFFF59E0B),
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleTorch
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.EXPOSURE in enabledTools && isLiveCamera && cameraCapabilities.maxExposureIndex > cameraCapabilities.minExposureIndex) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Brightness6,
-                            contentDescription = "Exposure",
-                            label = "EV",
-                            active = showExposureBar || exposureIndex != 0,
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleExposureBar
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.CLINOMETER in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.Straighten,
-                            contentDescription = "Clinometer",
-                            label = AppStrings.pick(appLang, "Slope", "ميل"),
-                            active = settings.showClinometer,
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onToggleClinometer
-                        )
-                    }
-                    if (com.arballcompass.model.QuickTool.AR_PHOTO in enabledTools) {
-                        QuickRoundToolButton(
-                            icon = Icons.Rounded.PhotoCamera,
-                            contentDescription = "AR Photo",
-                            label = AppStrings.pick(appLang, "Snap", "صورة"),
-                            active = false,
-                            activeColor = if (nightRed) NightRedInk else accent,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = onCaptureArPhoto
-                        )
-                    }
+
+                    // #11 Smart "More" Drawer Button
+                    QuickRoundToolButton(
+                        icon = Icons.Rounded.GridView,
+                        contentDescription = "More Tools",
+                        label = AppStrings.pick(appLang, "More", "المزيد"),
+                        active = dockV160.showMoreSheet || anyHiddenToolActive,
+                        activeColor = if (nightRed) NightRedInk else accent,
+                        nightRed = nightRed,
+                        highContrast = highContrast,
+                        onClick = { dockV160.onToggleMoreSheet(true) }
+                    )
                 }
+            }
+
+            if (dockV160.showMoreSheet) {
+                QuickDockMoreSheet(
+                    items = allDockSpecs,
+                    pinnedTools = settings.pinnedQuickTools,
+                    compactDockWithMore = settings.compactDockWithMore,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onTogglePin = dockV160.onTogglePinTool,
+                    onToggleCompactMode = dockV160.onToggleCompactDock,
+                    onDismiss = { dockV160.onToggleMoreSheet(false) }
+                )
             }
 
             // Primary Bottom Action Row
