@@ -100,6 +100,13 @@ object CompassBackupSerializer {
         fieldFloat(sb, "baroSeaLevelQnhHpa", settings.baroSeaLevelQnhHpa, true)
         fieldBool(sb, "showBaroInTelemetry", settings.showBaroInTelemetry, true)
         field(sb, "activeProfile", settings.activeProfile?.name ?: "", true)
+        field(sb, "activeCustomProfileId", settings.activeCustomProfileId ?: "", true)
+        fieldBool(sb, "proximityAlertEnabled", settings.proximityAlertEnabled, true)
+        fieldNum(sb, "proximityAlertRadiusMeters", settings.proximityAlertRadiusMeters, true)
+        fieldBool(sb, "showAimLoupe", settings.showAimLoupe, true)
+        field(sb, "horizonLabelScale", settings.horizonLabelScale.name, true)
+        fieldBool(sb, "showCelestialEquator", settings.showCelestialEquator, true)
+        fieldBool(sb, "showHorizonDistance", settings.showHorizonDistance, true)
         fieldStringArray(sb, "enabledQuickTools", settings.enabledQuickTools.map { it.name }, true)
         fieldStringArray(sb, "pinnedQuickTools", settings.pinnedQuickTools.map { it.name }, true)
 
@@ -126,6 +133,35 @@ object CompassBackupSerializer {
         settings.routeStops.forEachIndexed { idx, s ->
             if (idx > 0) sb.append(", ")
             sb.append("{\"id\":${esc(s.id)},\"name\":${esc(s.name)},\"lat\":${fmtD(s.latitude)},\"lon\":${fmtD(s.longitude)},\"ar\":${esc(s.arabicName)}}")
+        }
+        sb.append("],\n")
+
+        // Custom Smart Profiles (#5)
+        sb.append("  \"customProfiles\": [")
+        settings.customProfiles.forEachIndexed { idx, p ->
+            if (idx > 0) sb.append(", ")
+            sb.append(
+                "{\"id\":${esc(p.id)},\"name\":${esc(p.name)},\"ui\":${esc(p.uiVisualMode.name)}," +
+                    "\"hc\":${p.highContrastMode},\"layout\":${esc(p.sphereLayout.name)},\"theme\":${esc(p.sphereTheme.name)}," +
+                    "\"coord\":${esc(p.coordinateFormat.name)},\"cities\":${p.showHorizonCities},\"peaks\":${p.showMountainPeaks}," +
+                    "\"lm\":${p.showLandmarks},\"air\":${p.showAirports},\"water\":${p.showRiversAndLakes},\"nat\":${p.showForestsAndNature}," +
+                    "\"sun\":${p.showSunMoonPath},\"stars\":${p.showStarsOverlay},\"tape\":${p.showAviationTape}," +
+                    "\"clino\":${p.showClinometer},\"radar\":${p.showMiniRadar},\"baro\":${p.showBaroInTelemetry}," +
+                    "\"range\":${fmtF(p.horizonRangeKm)},\"lbl\":${esc(p.horizonLabelScale.name)},\"eq\":${p.showCelestialEquator}}"
+            )
+        }
+        sb.append("],\n")
+
+        // Field Log Entries (#3)
+        sb.append("  \"fieldLogEntries\": [")
+        settings.fieldLogEntries.forEachIndexed { idx, e ->
+            if (idx > 0) sb.append(", ")
+            val pressField = e.pressureHpa?.let { ",\"p\":${fmtF(it)}" } ?: ""
+            sb.append(
+                "{\"id\":${esc(e.id)},\"ts\":${e.timestampMs},\"title\":${esc(e.title)},\"note\":${esc(e.note)}," +
+                    "\"lat\":${fmtD(e.latitude)},\"lon\":${fmtD(e.longitude)},\"alt\":${fmtD(e.altitudeMeters)}," +
+                    "\"hdg\":${fmtF(e.headingDeg)},\"pitch\":${fmtF(e.pitchDeg)},\"roll\":${fmtF(e.rollDeg)}$pressField}"
+            )
         }
         sb.append("],\n")
 
@@ -183,6 +219,59 @@ object CompassBackupSerializer {
                     ?: WaypointCategory.GENERAL
                 CustomWaypoint(id = id, name = name, latitude = lat, longitude = lon, altitudeMeters = alt, category = cat)
             }
+        val customProfiles = ((root["customProfiles"] as? List<*>) ?: emptyList<Any?>())
+            .mapNotNull { item ->
+                val m = item as? Map<String, Any?> ?: return@mapNotNull null
+                val id = m["id"] as? String ?: return@mapNotNull null
+                val name = m["name"] as? String ?: return@mapNotNull null
+                com.arballcompass.model.CustomProfile(
+                    id = id,
+                    name = name,
+                    uiVisualMode = (m["ui"] as? String)?.let { runCatching { UiVisualMode.valueOf(it) }.getOrNull() } ?: UiVisualMode.LIGHT_WHITE,
+                    highContrastMode = (m["hc"] as? Boolean) ?: false,
+                    sphereLayout = (m["layout"] as? String)?.let { runCatching { SphereLayout.valueOf(it) }.getOrNull() } ?: SphereLayout.CLASSIC_WIREFRAME,
+                    sphereTheme = (m["theme"] as? String)?.let { runCatching { SphereTheme.valueOf(it) }.getOrNull() } ?: SphereTheme.CYBER_CYAN,
+                    coordinateFormat = (m["coord"] as? String)?.let { runCatching { CoordinateFormat.valueOf(it) }.getOrNull() } ?: CoordinateFormat.DECIMAL,
+                    showHorizonCities = (m["cities"] as? Boolean) ?: true,
+                    showMountainPeaks = (m["peaks"] as? Boolean) ?: true,
+                    showLandmarks = (m["lm"] as? Boolean) ?: true,
+                    showAirports = (m["air"] as? Boolean) ?: true,
+                    showRiversAndLakes = (m["water"] as? Boolean) ?: true,
+                    showForestsAndNature = (m["nat"] as? Boolean) ?: true,
+                    showSunMoonPath = (m["sun"] as? Boolean) ?: true,
+                    showStarsOverlay = (m["stars"] as? Boolean) ?: true,
+                    showAviationTape = (m["tape"] as? Boolean) ?: false,
+                    showClinometer = (m["clino"] as? Boolean) ?: false,
+                    showMiniRadar = (m["radar"] as? Boolean) ?: true,
+                    showBaroInTelemetry = (m["baro"] as? Boolean) ?: true,
+                    horizonRangeKm = (m["range"] as? String)?.toFloatOrNull()?.coerceIn(50f, 20000f) ?: 600f,
+                    horizonLabelScale = (m["lbl"] as? String)?.let { runCatching { com.arballcompass.model.HorizonLabelScale.valueOf(it) }.getOrNull() }
+                        ?: com.arballcompass.model.HorizonLabelScale.MEDIUM,
+                    showCelestialEquator = (m["eq"] as? Boolean) ?: false
+                )
+            }
+        val fieldLogs = ((root["fieldLogEntries"] as? List<*>) ?: emptyList<Any?>())
+            .mapNotNull { item ->
+                val m = item as? Map<String, Any?> ?: return@mapNotNull null
+                val id = m["id"] as? String ?: return@mapNotNull null
+                val title = m["title"] as? String ?: return@mapNotNull null
+                val ts = (m["ts"] as? String)?.toLongOrNull() ?: return@mapNotNull null
+                val lat = (m["lat"] as? String)?.toDoubleOrNull() ?: return@mapNotNull null
+                val lon = (m["lon"] as? String)?.toDoubleOrNull() ?: return@mapNotNull null
+                com.arballcompass.model.FieldLogEntry(
+                    id = id,
+                    timestampMs = ts,
+                    title = title,
+                    note = (m["note"] as? String).orEmpty(),
+                    latitude = lat,
+                    longitude = lon,
+                    altitudeMeters = (m["alt"] as? String)?.toDoubleOrNull() ?: 0.0,
+                    headingDeg = (m["hdg"] as? String)?.toFloatOrNull() ?: 0f,
+                    pitchDeg = (m["pitch"] as? String)?.toFloatOrNull() ?: 0f,
+                    rollDeg = (m["roll"] as? String)?.toFloatOrNull() ?: 0f,
+                    pressureHpa = (m["p"] as? String)?.toFloatOrNull()
+                )
+            }
 
         val enabledTools = strList("enabledQuickTools")
             ?.mapNotNull { runCatching { QuickTool.valueOf(it) }.getOrNull() }
@@ -202,6 +291,7 @@ object CompassBackupSerializer {
         val restoredProfile = str("activeProfile")?.takeIf { it.isNotBlank() }?.let { p ->
             runCatching { CompassProfile.valueOf(p) }.getOrNull()
         }
+        val restoredCustomProfileId = str("activeCustomProfileId")?.takeIf { it.isNotBlank() }
 
         val restored = CompassSettings(
             northMode = enumVal("northMode", fallback.northMode, NorthMode::valueOf),
@@ -261,7 +351,16 @@ object CompassBackupSerializer {
             customWaypoints = waypoints,
             baroSeaLevelQnhHpa = num("baroSeaLevelQnhHpa", fallback.baroSeaLevelQnhHpa.toDouble()).toFloat().coerceIn(870f, 1085f),
             showBaroInTelemetry = bool("showBaroInTelemetry", fallback.showBaroInTelemetry),
-            activeProfile = restoredProfile
+            activeProfile = restoredProfile,
+            activeCustomProfileId = restoredCustomProfileId,
+            customProfiles = customProfiles,
+            fieldLogEntries = fieldLogs,
+            proximityAlertEnabled = bool("proximityAlertEnabled", fallback.proximityAlertEnabled),
+            proximityAlertRadiusMeters = num("proximityAlertRadiusMeters", fallback.proximityAlertRadiusMeters.toDouble()).toInt().coerceIn(25, 5000),
+            showAimLoupe = bool("showAimLoupe", fallback.showAimLoupe),
+            horizonLabelScale = enumVal("horizonLabelScale", fallback.horizonLabelScale, com.arballcompass.model.HorizonLabelScale::valueOf),
+            showCelestialEquator = bool("showCelestialEquator", fallback.showCelestialEquator),
+            showHorizonDistance = bool("showHorizonDistance", fallback.showHorizonDistance)
         )
 
         RestoreSummary(
@@ -336,6 +435,7 @@ object CompassBackupSerializer {
     }
 
     private fun fmtD(d: Double): String = String.format(Locale.US, "%.6f", d)
+    private fun fmtF(f: Float): String = String.format(Locale.US, "%.4f", f)
 
     private fun esc(s: String): String {
         val sb = StringBuilder(s.length + 2)

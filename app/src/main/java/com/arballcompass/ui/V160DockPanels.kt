@@ -144,6 +144,17 @@ data class QuickDockV160Controller(
     val onOpenBezelCompass: () -> Unit = {},
     val onOpenElevSpeedGraph: () -> Unit = {},
     val onOpenPeaksSkyline: () -> Unit = {},
+    // v2.0.0 callbacks & state
+    val activeProximityHit: com.arballcompass.geo.V200ProMath.ProximityHit? = null,
+    val onDismissProximityHit: () -> Unit = {},
+    val onOpenProjection: () -> Unit = {},
+    val onOpenFieldLog: () -> Unit = {},
+    val onToggleAimLoupe: () -> Unit = {},
+    val onToggleProximityAlert: () -> Unit = {},
+    val onEnterCleanHud: () -> Unit = {},
+    val onSelectCustomProfile: (com.arballcompass.model.CustomProfile) -> Unit = {},
+    val onSaveCustomProfile: (String) -> Unit = {},
+    val onDeleteCustomProfile: (String) -> Unit = {},
     val onStadiaSpanChanged: (Float) -> Unit = {},
     val onSelectProfile: (com.arballcompass.model.CompassProfile?) -> Unit = {},
     val onUpdateBaroQnh: (Float) -> Unit = {},
@@ -423,6 +434,9 @@ fun QuickLayersPanel(
             },
             Triple(AppStrings.pick(appLang, "Stars", "النجوم"), settings.showStarsOverlay) {
                 onSettingsChanged(settings.copy(showStarsOverlay = !settings.showStarsOverlay))
+            },
+            Triple(AppStrings.pick(appLang, "Celest. Eq", "خط الاستواء"), settings.showCelestialEquator) {
+                onSettingsChanged(settings.copy(showCelestialEquator = !settings.showCelestialEquator))
             }
         )
 
@@ -449,6 +463,39 @@ fun QuickLayersPanel(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         )
                     }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = AppStrings.pick(appLang, "Size:", "الحجم:"),
+                color = inkSub,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            com.arballcompass.model.HorizonLabelScale.entries.forEach { sc ->
+                val active = settings.horizonLabelScale == sc
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (active) accent.copy(alpha = 0.16f) else soft)
+                        .border(if (active) 1.5.dp else 1.dp, if (active) accent else border, RoundedCornerShape(8.dp))
+                        .clickable { onSettingsChanged(settings.copy(horizonLabelScale = sc)) }
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = AppStrings.pick(appLang, sc.displayName, sc.arabicName),
+                        color = if (active) (if (nightRed) NightRedInk else accent) else inkSub,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    )
                 }
             }
         }

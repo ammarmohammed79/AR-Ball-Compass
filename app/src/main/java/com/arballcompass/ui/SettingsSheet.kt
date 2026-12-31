@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Explore
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -128,6 +131,7 @@ fun SettingsSheet(
     onOpenRoutePlanner: () -> Unit = {},
     onOpenMapPicker: () -> Unit = {},
     onExportGpx: () -> Unit,
+    onExportKml: () -> Unit = {},
     onImportGpxKml: () -> Unit,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
@@ -146,6 +150,10 @@ fun SettingsSheet(
     val ink = if (nightRed) NightRedInk else InkPrimary
     val inkSub = if (nightRed) NightRedInkMuted else InkSecondary
 
+    var settingsSearchQuery by remember { mutableStateOf("") }
+    var activeSectionFilter by remember { mutableStateOf("all") }
+    var showCreateCustomProfile by remember { mutableStateOf(false) }
+    var newCustomProfileName by remember { mutableStateOf("") }
     var cityQuery by remember { mutableStateOf("") }
     var isResolvingCity by remember { mutableStateOf(false) }
     var cityError by remember { mutableStateOf<String?>(null) }
@@ -154,6 +162,14 @@ fun SettingsSheet(
     var onlineSearchError by remember { mutableStateOf<String?>(null) }
     var showAppLangPicker by remember { mutableStateOf(false) }
     var showCityLangPicker by remember { mutableStateOf(false) }
+
+    fun matchesSection(id: String, keywords: String): Boolean {
+        val q = settingsSearchQuery.trim().lowercase(Locale.ROOT)
+        if (q.isNotEmpty()) {
+            return keywords.contains(q)
+        }
+        return activeSectionFilter == "all" || activeSectionFilter == id
+    }
 
     val offlineSuggestions = remember(cityQuery, settings.trackedCities) {
         val trackedNames = settings.trackedCities.map { it.name.lowercase(Locale.US) }.toSet()
@@ -290,8 +306,122 @@ fun SettingsSheet(
                 }
             }
 
-            // #8 One-Tap Smart Profiles Strip (Off + 4 Presets)
-            SettingsSectionHeader(AppStrings.pick(appLang, "Smart Profiles", "الأوضاع الذكية الجاهزة"), inkSub)
+            // #6 Instant Settings Search & Quick-Jump Section Chips
+            OutlinedTextField(
+                value = settingsSearchQuery,
+                onValueChange = { settingsSearchQuery = it },
+                placeholder = {
+                    Text(
+                        AppStrings.pick(appLang, "Search settings (e.g. KML, Loupe, Dock, Qibla)...", "ابحث في الإعدادات (مثل: عدسة، شريط، قبلة، KML)..."),
+                        fontSize = 12.sp,
+                        color = InkMuted
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = inkSub, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (settingsSearchQuery.isNotEmpty()) {
+                        IconButton(onClick = { settingsSearchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = inkSub, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            val quickJumpTabs = listOf(
+                "all" to AppStrings.pick(appLang, "All", "الكل"),
+                "horizon" to AppStrings.pick(appLang, "Horizon", "الأفق"),
+                "waypoints" to AppStrings.pick(appLang, "Pins & GPX", "النقاط وGPX"),
+                "layers" to AppStrings.pick(appLang, "AR & Alerts", "الطبقات والتنبيه"),
+                "sphere" to AppStrings.pick(appLang, "Sphere & Cam", "الكرة والكاميرا"),
+                "dock" to AppStrings.pick(appLang, "Quick Dock", "الشريط السريع"),
+                "backup" to AppStrings.pick(appLang, "Units & Backup", "الوحدات والنسخ")
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                quickJumpTabs.forEach { (tabId, tabLabel) ->
+                    val sel = activeSectionFilter == tabId && settingsSearchQuery.isBlank()
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(50))
+                            .clickable {
+                                settingsSearchQuery = ""
+                                activeSectionFilter = tabId
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            tabLabel,
+                            color = if (sel) accent else inkSub,
+                            fontSize = 11.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // #8 & #5 One-Tap Smart Profiles Strip (Off + 4 Built-in + Custom User Profiles)
+            if (matchesSection("all", "smart profile preset off custom mode بروفيل اوضاع جاهزة مخصص")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsSectionHeader(AppStrings.pick(appLang, "Smart Profiles", "الأوضاع الذكية الجاهزة"), inkSub)
+                TextButton(onClick = { showCreateCustomProfile = !showCreateCustomProfile }) {
+                    Text(
+                        AppStrings.pick(appLang, "+ Save Current", "+ حفظ كـ بروفيل"),
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (showCreateCustomProfile) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newCustomProfileName,
+                        onValueChange = { newCustomProfileName = it },
+                        placeholder = { Text(AppStrings.pick(appLang, "Custom profile name...", "اسم البروفيل المخصص..."), fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newCustomProfileName.isNotBlank()) {
+                                val cp = com.arballcompass.geo.V200ProMath.captureCustomProfile(newCustomProfileName.trim(), settings)
+                                onSettingsChanged(
+                                    settings.copy(
+                                        activeProfile = null,
+                                        activeCustomProfileId = cp.id,
+                                        customProfiles = settings.customProfiles + cp
+                                    )
+                                )
+                                newCustomProfileName = ""
+                                showCreateCustomProfile = false
+                            }
+                        },
+                        enabled = newCustomProfileName.isNotBlank(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(AppStrings.pick(appLang, "Save", "حفظ"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             val profileItems: List<com.arballcompass.model.CompassProfile?> =
                 listOf(null) + com.arballcompass.model.CompassProfile.entries
             Row(
@@ -299,7 +429,7 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 profileItems.forEach { profile ->
-                    val sel = settings.activeProfile == profile
+                    val sel = settings.activeProfile == profile && settings.activeCustomProfileId == null
                     val label = if (profile == null) {
                         AppStrings.pick(appLang, "Off", "إيقاف")
                     } else {
@@ -333,9 +463,51 @@ fun SettingsSheet(
                 }
             }
 
-            HorizontalDivider(color = dividerColor)
+            if (settings.customProfiles.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    settings.customProfiles.forEach { cp ->
+                        val sel = settings.activeCustomProfileId == cp.id
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
+                                .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onSettingsChanged(com.arballcompass.geo.V200ProMath.applyCustomProfile(settings, cp))
+                                }
+                                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(cp.name, color = if (sel) ink else inkSub, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)
+                            IconButton(
+                                onClick = {
+                                    onSettingsChanged(
+                                        settings.copy(
+                                            activeCustomProfileId = if (settings.activeCustomProfileId == cp.id) null else settings.activeCustomProfileId,
+                                            customProfiles = settings.customProfiles.filterNot { it.id == cp.id }
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.size(20.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Delete", tint = inkSub, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    }
+                }
+            }
 
-            // SECTION 1: North Reference
+            HorizontalDivider(color = dividerColor)
+            }
+
+            // SECTION 1: North Reference & SECTION 2: Horizon Cities & Peaks
+            if (matchesSection("horizon", "north magnetic true declination horizon city peak landmark airport river lake forest nature range label size language شمال افق مدن قمم انهار بحيرات غابات حجم لغة")) {
             SettingsSectionHeader(AppStrings.pick(appLang, "NORTH REFERENCE", "مرجع الشمال"), inkSub)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -541,11 +713,30 @@ fun SettingsSheet(
                         }
                     }
                 }
+
+                SegmentedOptionRow(
+                    label = AppStrings.pick(appLang, "Horizon Label Size", "حجم بطاقات الأفق"),
+                    options = com.arballcompass.model.HorizonLabelScale.entries.map {
+                        AppStrings.pick(appLang, it.displayName, it.arabicName)
+                    },
+                    selectedIndex = com.arballcompass.model.HorizonLabelScale.entries.indexOf(settings.horizonLabelScale),
+                    cardSoft = cardSoft,
+                    borderDefault = dividerColor,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onSelected = { idx ->
+                        onSettingsChanged(
+                            settings.copy(horizonLabelScale = com.arballcompass.model.HorizonLabelScale.entries[idx])
+                        )
+                    }
+                )
             }
 
             HorizontalDivider(color = dividerColor)
+            }
 
-            // SECTION 3: Target City Sight Lines
+            // SECTION 3: Target City Sight Lines & SECTION 4: Saved Waypoints + GPX/KML
+            if (matchesSection("waypoints", "target red line search online waypoint pin gpx kml route map export import هدف خط احمر نقاط استيراد تصدير خريطة")) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -810,28 +1001,39 @@ fun SettingsSheet(
                 }
             }
 
+            val canExportGeo = settings.customWaypoints.isNotEmpty() || settings.trackedCities.isNotEmpty() || settings.routeStops.isNotEmpty()
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
                     onClick = onImportGpxKml,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(AppStrings.pick(appLang, "Import GPX/KML", "استيراد GPX/KML"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(AppStrings.pick(appLang, "Import", "استيراد"), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onExportGpx,
-                    enabled = settings.customWaypoints.isNotEmpty(),
+                    enabled = canExportGeo,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(AppStrings.pick(appLang, "Export GPX", "تصدير GPX"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("GPX", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onExportKml,
+                    enabled = canExportGeo,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("KML", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
@@ -890,8 +1092,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(color = dividerColor)
+            }
 
             // SECTION 5: AR Navigation, Astronomy & Outdoor Tools
+            if (matchesSection("layers", "qibla sun moon stars celestial equator radar arrow flat haptic calib clinometer aviation reticle loupe proximity geofence alert speed audio route map قبلة شمس قمر نجوم استواء رادار عدسة تنبيه اقتراب")) {
             SettingsSectionHeader(AppStrings.pick(appLang, "AR LAYERS & ASTRONOMY", "طبقات الواقع المعزز والفلك"), inkSub)
 
             SettingsToggleRow(
@@ -939,6 +1143,58 @@ fun SettingsSheet(
                 inkSub = inkSub,
                 onCheckedChange = { onSettingsChanged(settings.copy(showStarsOverlay = it)) }
             )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Celestial Equator Arc", "خط الاستواء السماوي (3D)"),
+                subtitle = AppStrings.pick(appLang, "Project dashed 3D celestial equator (0° declination) from due East to West", "عرض خط الاستواء السماوي المتقطع ثلاثي الأبعاد من الشرق للغرب"),
+                checked = settings.showCelestialEquator,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showCelestialEquator = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Precision AR Aim Loupe", "عدسة التصويب المكبّرة (AR Aim Loupe)"),
+                subtitle = AppStrings.pick(appLang, "Circular 2x/4x/6x vernier loupe with 0.5° ticks & target lock", "عدسة دائرية مكبّرة بدقة 0.5° وقراءة فورية للهدف المصوَّب عليه"),
+                checked = settings.showAimLoupe,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showAimLoupe = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Proximity Geofence Alert", "تنبيه الاقتراب من الأهداف"),
+                subtitle = AppStrings.pick(appLang, "Haptic & visual alert when entering radius of a pin, tracked city, or parked car", "تنبيه اهتزازي وبصري عند الاقتراب من أي نقطة محفوظة أو مدينة أو السيارة"),
+                checked = settings.proximityAlertEnabled,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(proximityAlertEnabled = it)) }
+            )
+
+            if (settings.proximityAlertEnabled) {
+                val radii = listOf(50, 100, 250, 500, 1000, 2000)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    radii.forEach { r ->
+                        val sel = settings.proximityAlertRadiusMeters == r
+                        val lbl = if (r >= 1000) "${r / 1000} km" else "${r} m"
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
+                                .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(50))
+                                .clickable { onSettingsChanged(settings.copy(proximityAlertRadiusMeters = r)) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(lbl, color = if (sel) accent else inkSub, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+            }
 
             SettingsToggleRow(
                 title = AppStrings.pick(appLang, "Off-Screen Target Arrows", "أسهم توجيه الأهداف خارج الشاشة"),
@@ -1074,8 +1330,10 @@ fun SettingsSheet(
             )
 
             HorizontalDivider(color = dividerColor)
+            }
 
-            // SECTION 6: Visual Mode, Language & Performance
+            // SECTION 6: Visual Mode, Language & Performance + SECTION 7: Camera FOV & Calibration
+            if (matchesSection("sphere", "theme color visual mode light night contrast language sphere layout wireframe gyro hex opacity camera eco fov smoothing optical calibration لون لغة كرة كاميرا معايرة")) {
             SettingsSectionHeader(AppStrings.pick(appLang, "APPEARANCE, LANGUAGE & BATTERY", "المظهر واللغة وتوفير البطارية"), inkSub)
 
             SettingsToggleRow(
@@ -1400,15 +1658,17 @@ fun SettingsSheet(
             )
 
             HorizontalDivider(color = dividerColor)
+            }
 
-            // SECTION 7C: Customize Quick Dock
+            // SECTION 7C: Customize & Reorder Quick Dock (#7)
+            if (matchesSection("dock", "quick dock tools reorder pin clean hud more شريط ادوات ترتيب تخصيص")) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SettingsSectionHeader(
-                    AppStrings.pick(appLang, "CUSTOMIZE QUICK DOCK", "تخصيص شريط الأدوات السريع"),
+                    AppStrings.pick(appLang, "CUSTOMIZE QUICK DOCK", "تخصيص وترتيب شريط الأدوات"),
                     inkSub
                 )
                 TextButton(
@@ -1424,6 +1684,78 @@ fun SettingsSheet(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            // #7 Reorder Pinned Quick Dock Order (Up / Down priority)
+            if (settings.pinnedQuickTools.isNotEmpty()) {
+                val pinnedOrdered = settings.pinnedQuickTools.toList()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardSoft)
+                        .border(1.dp, dividerColor, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = AppStrings.pick(appLang, "Pinned Dock Priority Order", "ترتيب أدوات الشريط المثبّتة"),
+                        color = ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    pinnedOrdered.forEachIndexed { idx, tool ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 1}. ${if (appLang == AppLanguage.ARABIC) tool.arabicName else tool.displayName}",
+                                color = ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                IconButton(
+                                    onClick = {
+                                        onSettingsChanged(
+                                            settings.copy(
+                                                pinnedQuickTools = com.arballcompass.geo.V200ProMath.movePinnedTool(
+                                                    settings.pinnedQuickTools,
+                                                    tool,
+                                                    -1
+                                                )
+                                            )
+                                        )
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move Up", tint = if (idx > 0) accent else inkSub.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        onSettingsChanged(
+                                            settings.copy(
+                                                pinnedQuickTools = com.arballcompass.geo.V200ProMath.movePinnedTool(
+                                                    settings.pinnedQuickTools,
+                                                    tool,
+                                                    +1
+                                                )
+                                            )
+                                        )
+                                    },
+                                    enabled = idx < pinnedOrdered.lastIndex,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move Down", tint = if (idx < pinnedOrdered.lastIndex) accent else inkSub.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1485,8 +1817,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(color = dividerColor)
+            }
 
-            // SECTION 8: Units (including Nautical Miles & NATO Mils)
+            // SECTION 8: Units + Full Backup & Restore + SECTION 9: About
+            if (matchesSection("backup", "units coordinates dd dms utm mgrs plus altitude barometer horizon distance backup restore json about update version source وحدات احداثيات ضغط نسخ احتياطي تحديث حول")) {
             SettingsSectionHeader(AppStrings.pick(appLang, "COORDINATES & UNITS", "الإحداثيات والوحدات"), inkSub)
 
             SegmentedOptionRow(
@@ -1571,6 +1905,24 @@ fun SettingsSheet(
                 ink = ink,
                 inkSub = inkSub,
                 onCheckedChange = { onSettingsChanged(settings.copy(showBaroInTelemetry = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Horizon Distance in Telemetry", "عرض مسافة الأفق الحقيقية"),
+                subtitle = if (location.hasFix) {
+                    val hm = com.arballcompass.geo.V200ProMath.computeHorizonMetrics(location.altitudeMeters)
+                    AppStrings.pick(
+                        appLang,
+                        "Optical horizon: ${GeoMath.formatDistance(hm.opticalDistanceKm, settings.distanceUnit)} • Dip ${String.format(Locale.US, "%.2f°", hm.dipAngleDeg)}",
+                        "مسافة الأفق البصري: ${GeoMath.formatDistance(hm.opticalDistanceKm, settings.distanceUnit)} • زاوية الانحدار ${String.format(Locale.US, "%.2f°", hm.dipAngleDeg)}"
+                    )
+                } else {
+                    AppStrings.pick(appLang, "Displays true optical distance to the horizon based on altitude", "يعرض المسافة الحقيقية لخط الأفق بناءً على ارتفاعك الحالي")
+                },
+                checked = settings.showHorizonDistance,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showHorizonDistance = it)) }
             )
 
             HorizontalDivider(color = dividerColor)
@@ -1876,6 +2228,7 @@ fun SettingsSheet(
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
             }
         }
     }

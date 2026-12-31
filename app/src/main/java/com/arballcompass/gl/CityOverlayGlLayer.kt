@@ -39,6 +39,7 @@ class CityOverlayGlLayer {
     private var pendingCityLanguage: CityNameLanguage = CityNameLanguage.ENGLISH
     private var pendingZoomRatio: Float = 1f
     private var pendingHighContrast: Boolean = false
+    private var pendingLabelScale: Float = 1f
     private var pendingTrailPoints: List<TrailBearingPoint> = emptyList()
     private var isDirty: Boolean = false
 
@@ -86,15 +87,18 @@ class CityOverlayGlLayer {
         cityLanguage: CityNameLanguage,
         zoomRatio: Float = 1f,
         trailPoints: List<TrailBearingPoint> = emptyList(),
-        highContrast: Boolean = false
+        highContrast: Boolean = false,
+        labelScaleFactor: Float = 1f
     ) {
         val clampedZoom = zoomRatio.coerceIn(1f, 4f)
+        val clampedScale = labelScaleFactor.coerceIn(0.65f, 1.45f)
         synchronized(lock) {
             if (pendingMarkers == markers &&
                 pendingDistanceUnit == distanceUnit &&
                 pendingCityLanguage == cityLanguage &&
                 kotlin.math.abs(pendingZoomRatio - clampedZoom) < 0.05f &&
                 pendingHighContrast == highContrast &&
+                kotlin.math.abs(pendingLabelScale - clampedScale) < 0.02f &&
                 pendingTrailPoints == trailPoints
             ) return
             pendingMarkers = markers.take(MAX_SLOTS)
@@ -102,6 +106,7 @@ class CityOverlayGlLayer {
             pendingCityLanguage = cityLanguage
             pendingZoomRatio = clampedZoom
             pendingHighContrast = highContrast
+            pendingLabelScale = clampedScale
             pendingTrailPoints = trailPoints
             isDirty = true
         }
@@ -113,6 +118,7 @@ class CityOverlayGlLayer {
         val cityLang: CityNameLanguage
         val zoom: Float
         val highContrast: Boolean
+        val labelScale: Float
         val trail: List<TrailBearingPoint>
         synchronized(lock) {
             if (!isDirty) return
@@ -121,6 +127,7 @@ class CityOverlayGlLayer {
             cityLang = pendingCityLanguage
             zoom = pendingZoomRatio
             highContrast = pendingHighContrast
+            labelScale = pendingLabelScale
             trail = pendingTrailPoints
             isDirty = false
         }
@@ -366,8 +373,8 @@ class CityOverlayGlLayer {
             val v0 = (cellTop + 2f) / ATLAS_H
             val v1 = (cellTop + CELL_H - 2f) / ATLAS_H
 
-            // World-space quad dimensions strictly proportional to pill pixel aspect ratio & zoom!
-            val halfH = (if (marker.isTrackedTarget) 0.25f else 0.21f) * zoomScale
+            // World-space quad dimensions strictly proportional to pill pixel aspect ratio, zoom & HorizonLabelScale!
+            val halfH = (if (marker.isTrackedTarget) 0.25f else 0.21f) * zoomScale * labelScale
             val pillPixelW = (pillW + uvPadX * 2f)
             val pillPixelH = (CELL_H - 4f)
             val halfW = halfH * (pillPixelW / pillPixelH)

@@ -179,6 +179,10 @@ fun ArBallCompassScreen(
     var showBezelCompassDialog by remember { mutableStateOf(false) }
     var showElevSpeedGraphDialog by remember { mutableStateOf(false) }
     var showPeaksSkylineDialog by remember { mutableStateOf(false) }
+    var showProjectionDialog by remember { mutableStateOf(false) }
+    var showFieldLogDialog by remember { mutableStateOf(false) }
+    var activeProximityHit by remember { mutableStateOf<com.arballcompass.geo.V200ProMath.ProximityHit?>(null) }
+    var alertedProximityIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var telemetryHistory by remember { mutableStateOf<List<com.arballcompass.geo.V190ToolsMath.TelemetryPoint>>(emptyList()) }
     var showDockCityLangPicker by remember { mutableStateOf(false) }
     var stadiaSpanFraction by remember { mutableFloatStateOf(0.28f) }
@@ -256,13 +260,18 @@ fun ArBallCompassScreen(
         }
     }
 
-    // GPX Export & GPX/KML Import via Storage Access Framework (no storage permission needed)
+    // GPX/KML Export & Import + Field Log CSV Export via Storage Access Framework
     val exportGpxLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/gpx+xml")
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val gpxContent = GpxKmlSerializer.exportGpx(settings.customWaypoints, backtrackPoints)
+                val gpxContent = GpxKmlSerializer.exportGpx(
+                    waypoints = settings.customWaypoints,
+                    backtrackTrail = backtrackPoints,
+                    trackedCities = settings.trackedCities,
+                    routeStops = settings.routeStops
+                )
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.use { out ->
@@ -270,7 +279,60 @@ fun ArBallCompassScreen(
                         }
                     }.isSuccess
                 }
-                statusMessage = if (ok) "Exported waypoints to GPX" else "GPX export failed"
+                statusMessage = if (ok) {
+                    AppStrings.pick(settings.appLanguage, "Exported GPX file!", "تم تصدير ملف GPX بنجاح!")
+                } else {
+                    AppStrings.pick(settings.appLanguage, "GPX export failed", "فشل تصدير GPX")
+                }
+            }
+        }
+    }
+
+    val exportKmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.google-earth.kml+xml")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val kmlContent = GpxKmlSerializer.exportKml(
+                    waypoints = settings.customWaypoints,
+                    trackedCities = settings.trackedCities,
+                    routeStops = settings.routeStops,
+                    backtrackTrail = backtrackPoints
+                )
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(kmlContent.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                statusMessage = if (ok) {
+                    AppStrings.pick(settings.appLanguage, "Exported KML file for Google Earth!", "تم تصدير ملف KML بنجاح!")
+                } else {
+                    AppStrings.pick(settings.appLanguage, "KML export failed", "فشل تصدير KML")
+                }
+            }
+        }
+    }
+
+    val exportFieldLogCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val csv = com.arballcompass.geo.V200ProMath.exportFieldLogCsv(settings.fieldLogEntries)
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csv.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                }
+                statusMessage = if (ok) {
+                    AppStrings.pick(settings.appLanguage, "Exported Field Log CSV (${settings.fieldLogEntries.size} rows)", "تم تصدير سجل القياسات CSV (${settings.fieldLogEntries.size} قراءة)")
+                } else {
+                    AppStrings.pick(settings.appLanguage, "CSV export failed", "فشل تصدير CSV")
+                }
             }
         }
     }
@@ -287,10 +349,16 @@ fun ArBallCompassScreen(
                     }.getOrDefault(emptyList())
                 }
                 if (imported.isNotEmpty()) {
-                    updateSettings(settings.copy(customWaypoints = settings.customWaypoints + imported))
-                    statusMessage = "Imported ${imported.size} waypoint(s)"
+                    val merged = GpxKmlSerializer.deduplicateWaypoints(settings.customWaypoints, imported)
+                    val added = (merged.size - settings.customWaypoints.size).coerceAtLeast(0)
+                    updateSettings(settings.copy(customWaypoints = merged))
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "Imported $added new waypoint(s)",
+                        "تم استيراد $added نقطة جديدة"
+                    )
                 } else {
-                    statusMessage = "No GPX/KML waypoints found in file"
+                    statusMessage = AppStrings.pick(settings.appLanguage, "No GPX/KML waypoints found in file", "لم يتم العثور على نقاط في ملف GPX/KML")
                 }
             }
         }
@@ -635,7 +703,8 @@ fun ArBallCompassScreen(
         sphereRenderer.updateSettings(settings, liveCameraActive = isLiveCameraActive)
         sphereRenderer.updateLocationDeclination(
             declination = locationInfo.declinationDegrees,
-            hasFix = locationInfo.hasFix
+            hasFix = locationInfo.hasFix,
+            latitudeDeg = locationInfo.latitude
         )
         sphereRenderer.updateDetectedCameraFov(detectedCameraFovDeg)
         sphereRenderer.updateCameraZoom(zoomRatio)
@@ -645,7 +714,8 @@ fun ArBallCompassScreen(
             cityLanguage = settings.cityNameLanguage,
             zoomRatio = zoomRatio,
             trailPoints = trailBearingPoints,
-            highContrast = settings.highContrastMode
+            highContrast = settings.highContrastMode,
+            labelScaleFactor = settings.horizonLabelScale.scaleFactor
         )
         sphereRenderer.updateCelestial(
             snapshot = celestialSnapshot,
@@ -654,6 +724,73 @@ fun ArBallCompassScreen(
             thicknessScale = settings.pathThickness.widthScale
         )
         sphereRenderer.updateStars(starSkySnapshot, settings.cityNameLanguage, zoomRatio)
+    }
+
+    // #8 Live Proximity Geofence Alert Monitor (waypoints, tracked cities, parked car)
+    LaunchedEffect(
+        settings.proximityAlertEnabled,
+        settings.proximityAlertRadiusMeters,
+        locationInfo.hasFix,
+        locationInfo.latitude,
+        locationInfo.longitude,
+        settings.customWaypoints,
+        settings.trackedCities,
+        settings.parkedCarLocation
+    ) {
+        if (!settings.proximityAlertEnabled || !locationInfo.hasFix) {
+            if (!settings.proximityAlertEnabled) {
+                activeProximityHit = null
+                alertedProximityIds = emptySet()
+            }
+            return@LaunchedEffect
+        }
+        val targets = buildList {
+            settings.parkedCarLocation?.let {
+                add(
+                    com.arballcompass.geo.V200ProMath.ProximityTarget(
+                        id = "parked_car",
+                        name = AppStrings.pick(settings.appLanguage, "Parked Car", "موقع السيارة"),
+                        latitude = it.latitude,
+                        longitude = it.longitude
+                    )
+                )
+            }
+            settings.customWaypoints.forEach { wp ->
+                add(
+                    com.arballcompass.geo.V200ProMath.ProximityTarget(
+                        id = "wp_${wp.id}",
+                        name = wp.name,
+                        latitude = wp.latitude,
+                        longitude = wp.longitude
+                    )
+                )
+            }
+            settings.trackedCities.forEach { c ->
+                add(
+                    com.arballcompass.geo.V200ProMath.ProximityTarget(
+                        id = "city_${c.name}",
+                        name = c.displayName(settings.cityNameLanguage),
+                        latitude = c.latitude,
+                        longitude = c.longitude
+                    )
+                )
+            }
+        }
+        val hits = com.arballcompass.geo.V200ProMath.evaluateProximityAlerts(
+            userLat = locationInfo.latitude,
+            userLon = locationInfo.longitude,
+            targets = targets,
+            radiusMeters = settings.proximityAlertRadiusMeters,
+            alreadyAlertedIds = alertedProximityIds
+        )
+        val firstHit = hits.firstOrNull()
+        if (firstHit != null) {
+            activeProximityHit = firstHit
+            alertedProximityIds = alertedProximityIds + firstHit.target.id
+            if (settings.hapticLockEnabled) {
+                hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner, hasLocationPermission) {
@@ -1656,6 +1793,60 @@ fun ArBallCompassScreen(
                         closeAllDockPanels()
                         showPeaksSkylineDialog = true
                     },
+                    activeProximityHit = activeProximityHit,
+                    onDismissProximityHit = { activeProximityHit = null },
+                    onOpenProjection = {
+                        closeAllDockPanels()
+                        showProjectionDialog = true
+                    },
+                    onOpenFieldLog = {
+                        closeAllDockPanels()
+                        showFieldLogDialog = true
+                    },
+                    onToggleAimLoupe = {
+                        updateSettings(settings.copy(showAimLoupe = !settings.showAimLoupe))
+                    },
+                    onToggleProximityAlert = {
+                        val next = !settings.proximityAlertEnabled
+                        updateSettings(settings.copy(proximityAlertEnabled = next))
+                        if (!next) {
+                            activeProximityHit = null
+                            alertedProximityIds = emptySet()
+                        }
+                        statusMessage = if (next) {
+                            AppStrings.pick(settings.appLanguage, "Proximity Alert ON (${settings.proximityAlertRadiusMeters}m)", "تنبيه الاقتراب مفعّل (${settings.proximityAlertRadiusMeters}م)")
+                        } else {
+                            AppStrings.pick(settings.appLanguage, "Proximity Alert OFF", "تم إيقاف تنبيه الاقتراب")
+                        }
+                    },
+                    onEnterCleanHud = {
+                        closeAllDockPanels()
+                        cleanHudMode = true
+                    },
+                    onSelectCustomProfile = { cp ->
+                        updateSettings(com.arballcompass.geo.V200ProMath.applyCustomProfile(settings, cp))
+                        statusMessage = cp.name
+                        showProfilesPanel = false
+                    },
+                    onSaveCustomProfile = { name ->
+                        val cp = com.arballcompass.geo.V200ProMath.captureCustomProfile(name, settings)
+                        updateSettings(
+                            settings.copy(
+                                activeProfile = null,
+                                activeCustomProfileId = cp.id,
+                                customProfiles = settings.customProfiles + cp
+                            )
+                        )
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved profile: ${cp.name}", "تم حفظ البروفيل: ${cp.name}")
+                    },
+                    onDeleteCustomProfile = { id ->
+                        updateSettings(
+                            settings.copy(
+                                activeCustomProfileId = if (settings.activeCustomProfileId == id) null else settings.activeCustomProfileId,
+                                customProfiles = settings.customProfiles.filterNot { it.id == id }
+                            )
+                        )
+                    },
                     onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
                     onSelectProfile = { profile ->
                         if (profile == null) {
@@ -1855,6 +2046,10 @@ fun ArBallCompassScreen(
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                         exportGpxLauncher.launch("ARBallCompass_$stamp.gpx")
                     },
+                    onExportKml = {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        exportKmlLauncher.launch("ARBallCompass_$stamp.kml")
+                    },
                     onImportGpxKml = {
                         importGpxKmlLauncher.launch(arrayOf("*/*"))
                     },
@@ -2001,6 +2196,63 @@ fun ArBallCompassScreen(
                         )
                     },
                     onDismiss = { showPeaksSkylineDialog = false }
+                )
+            }
+
+            if (showProjectionDialog) {
+                ProjectionDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    appLang = settings.appLanguage,
+                    nightRed = nightRed,
+                    onSaveWaypoint = { wp ->
+                        updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}")
+                    },
+                    onTrackCity = { city ->
+                        val exists = settings.trackedCities.any { it.name.equals(city.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                        }
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${city.name} on AR", "تم تتبع ${city.name} على الأفق")
+                    },
+                    onDismiss = { showProjectionDialog = false }
+                )
+            }
+
+            if (showFieldLogDialog) {
+                FieldLogDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    appLang = settings.appLanguage,
+                    nightRed = nightRed,
+                    onAddEntry = { entry ->
+                        updateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries + entry))
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Logged: ${entry.title}", "تم تسجيل: ${entry.title}")
+                    },
+                    onDeleteEntry = { id ->
+                        updateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries.filterNot { it.id == id }))
+                    },
+                    onTrackEntry = { entry ->
+                        val target = CityLocation(
+                            name = entry.title,
+                            country = "Field Log",
+                            latitude = entry.latitude,
+                            longitude = entry.longitude,
+                            elevationMeters = entry.altitudeMeters.roundToInt()
+                        )
+                        val exists = settings.trackedCities.any { it.name.equals(target.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + target))
+                        }
+                        showFieldLogDialog = false
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${entry.title} on AR", "تم تتبع ${entry.title} على الأفق")
+                    },
+                    onExportCsv = {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        exportFieldLogCsvLauncher.launch("ARBallCompass_FieldLog_$stamp.csv")
+                    },
+                    onDismiss = { showFieldLogDialog = false }
                 )
             }
 

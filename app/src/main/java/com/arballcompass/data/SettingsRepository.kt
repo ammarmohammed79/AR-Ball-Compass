@@ -134,7 +134,20 @@ class SettingsRepository(context: Context) {
             showBaroInTelemetry = prefs.getBoolean(KEY_SHOW_BARO_TELEMETRY, true),
             activeProfile = prefs.getString(KEY_ACTIVE_PROFILE, null)?.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { com.arballcompass.model.CompassProfile.valueOf(raw) }.getOrNull()
-            }
+            },
+            activeCustomProfileId = prefs.getString(KEY_ACTIVE_CUSTOM_PROFILE, null)?.takeIf { it.isNotBlank() },
+            customProfiles = deserializeCustomProfiles(prefs.getString(KEY_CUSTOM_PROFILES, "[]")),
+            fieldLogEntries = deserializeFieldLog(prefs.getString(KEY_FIELD_LOG, "[]")),
+            proximityAlertEnabled = prefs.getBoolean(KEY_PROXIMITY_ALERT_ENABLED, false),
+            proximityAlertRadiusMeters = prefs.getInt(KEY_PROXIMITY_ALERT_RADIUS, 250).coerceIn(25, 5000),
+            showAimLoupe = prefs.getBoolean(KEY_SHOW_AIM_LOUPE, false),
+            horizonLabelScale = runCatching {
+                com.arballcompass.model.HorizonLabelScale.valueOf(
+                    prefs.getString(KEY_HORIZON_LABEL_SCALE, com.arballcompass.model.HorizonLabelScale.MEDIUM.name)!!
+                )
+            }.getOrDefault(com.arballcompass.model.HorizonLabelScale.MEDIUM),
+            showCelestialEquator = prefs.getBoolean(KEY_SHOW_CELESTIAL_EQUATOR, false),
+            showHorizonDistance = prefs.getBoolean(KEY_SHOW_HORIZON_DISTANCE, true)
         )
     }
 
@@ -199,6 +212,15 @@ class SettingsRepository(context: Context) {
             .putFloat(KEY_BARO_QNH, settings.baroSeaLevelQnhHpa)
             .putBoolean(KEY_SHOW_BARO_TELEMETRY, settings.showBaroInTelemetry)
             .putString(KEY_ACTIVE_PROFILE, settings.activeProfile?.name ?: "")
+            .putString(KEY_ACTIVE_CUSTOM_PROFILE, settings.activeCustomProfileId ?: "")
+            .putString(KEY_CUSTOM_PROFILES, serializeCustomProfiles(settings.customProfiles))
+            .putString(KEY_FIELD_LOG, serializeFieldLog(settings.fieldLogEntries))
+            .putBoolean(KEY_PROXIMITY_ALERT_ENABLED, settings.proximityAlertEnabled)
+            .putInt(KEY_PROXIMITY_ALERT_RADIUS, settings.proximityAlertRadiusMeters)
+            .putBoolean(KEY_SHOW_AIM_LOUPE, settings.showAimLoupe)
+            .putString(KEY_HORIZON_LABEL_SCALE, settings.horizonLabelScale.name)
+            .putBoolean(KEY_SHOW_CELESTIAL_EQUATOR, settings.showCelestialEquator)
+            .putBoolean(KEY_SHOW_HORIZON_DISTANCE, settings.showHorizonDistance)
             .apply()
     }
 
@@ -252,13 +274,20 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.STADIA_RANGE)
             parsed.add(QuickTool.PROFILES)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 7) {
             parsed.add(QuickTool.RADAR_SCOPE)
             parsed.add(QuickTool.COORDS_HUB)
             parsed.add(QuickTool.TARGETS_BOARD)
             parsed.add(QuickTool.BEZEL_COMPASS)
             parsed.add(QuickTool.ELEV_SPEED_GRAPH)
             parsed.add(QuickTool.PEAKS_SKYLINE)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.PROJECTION)
+            parsed.add(QuickTool.FIELD_LOG)
+            parsed.add(QuickTool.AR_LOUPE)
+            parsed.add(QuickTool.PROXIMITY_ALERT)
+            parsed.add(QuickTool.CLEAN_HUD)
         }
         return parsed
     }
@@ -276,7 +305,7 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.PROFILES)
             parsed.add(QuickTool.PANORAMA_360)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 7) {
             parsed.add(QuickTool.RADAR_SCOPE)
         }
         return if (parsed.isEmpty()) QuickTool.defaultPinned else parsed
@@ -455,9 +484,130 @@ class SettingsRepository(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    private fun serializeCustomProfiles(profiles: List<com.arballcompass.model.CustomProfile>): String {
+        val arr = JSONArray()
+        for (p in profiles) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("ui", p.uiVisualMode.name)
+                    put("hc", p.highContrastMode)
+                    put("layout", p.sphereLayout.name)
+                    put("theme", p.sphereTheme.name)
+                    put("coord", p.coordinateFormat.name)
+                    put("cities", p.showHorizonCities)
+                    put("peaks", p.showMountainPeaks)
+                    put("lm", p.showLandmarks)
+                    put("air", p.showAirports)
+                    put("water", p.showRiversAndLakes)
+                    put("nat", p.showForestsAndNature)
+                    put("sun", p.showSunMoonPath)
+                    put("stars", p.showStarsOverlay)
+                    put("tape", p.showAviationTape)
+                    put("clino", p.showClinometer)
+                    put("radar", p.showMiniRadar)
+                    put("baro", p.showBaroInTelemetry)
+                    put("range", p.horizonRangeKm.toDouble())
+                    put("lbl", p.horizonLabelScale.name)
+                    put("eq", p.showCelestialEquator)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeCustomProfiles(raw: String?): List<com.arballcompass.model.CustomProfile> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        com.arballcompass.model.CustomProfile(
+                            id = o.getString("id"),
+                            name = o.getString("name"),
+                            uiVisualMode = runCatching { UiVisualMode.valueOf(o.optString("ui")) }.getOrDefault(UiVisualMode.LIGHT_WHITE),
+                            highContrastMode = o.optBoolean("hc", false),
+                            sphereLayout = runCatching { SphereLayout.valueOf(o.optString("layout")) }.getOrDefault(SphereLayout.CLASSIC_WIREFRAME),
+                            sphereTheme = runCatching { SphereTheme.valueOf(o.optString("theme")) }.getOrDefault(SphereTheme.CYBER_CYAN),
+                            coordinateFormat = runCatching { CoordinateFormat.valueOf(o.optString("coord")) }.getOrDefault(CoordinateFormat.DECIMAL),
+                            showHorizonCities = o.optBoolean("cities", true),
+                            showMountainPeaks = o.optBoolean("peaks", true),
+                            showLandmarks = o.optBoolean("lm", true),
+                            showAirports = o.optBoolean("air", true),
+                            showRiversAndLakes = o.optBoolean("water", true),
+                            showForestsAndNature = o.optBoolean("nat", true),
+                            showSunMoonPath = o.optBoolean("sun", true),
+                            showStarsOverlay = o.optBoolean("stars", true),
+                            showAviationTape = o.optBoolean("tape", false),
+                            showClinometer = o.optBoolean("clino", false),
+                            showMiniRadar = o.optBoolean("radar", true),
+                            showBaroInTelemetry = o.optBoolean("baro", true),
+                            horizonRangeKm = o.optDouble("range", 600.0).toFloat().coerceIn(50f, 20000f),
+                            horizonLabelScale = runCatching { com.arballcompass.model.HorizonLabelScale.valueOf(o.optString("lbl")) }
+                                .getOrDefault(com.arballcompass.model.HorizonLabelScale.MEDIUM),
+                            showCelestialEquator = o.optBoolean("eq", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeFieldLog(entries: List<com.arballcompass.model.FieldLogEntry>): String {
+        val arr = JSONArray()
+        for (e in entries.takeLast(500)) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", e.id)
+                    put("ts", e.timestampMs)
+                    put("title", e.title)
+                    put("note", e.note)
+                    put("lat", e.latitude)
+                    put("lon", e.longitude)
+                    put("alt", e.altitudeMeters)
+                    put("hdg", e.headingDeg.toDouble())
+                    put("pitch", e.pitchDeg.toDouble())
+                    put("roll", e.rollDeg.toDouble())
+                    e.pressureHpa?.let { put("p", it.toDouble()) }
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeFieldLog(raw: String?): List<com.arballcompass.model.FieldLogEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        com.arballcompass.model.FieldLogEntry(
+                            id = o.getString("id"),
+                            timestampMs = o.getLong("ts"),
+                            title = o.getString("title"),
+                            note = o.optString("note", ""),
+                            latitude = o.getDouble("lat"),
+                            longitude = o.getDouble("lon"),
+                            altitudeMeters = o.optDouble("alt", 0.0),
+                            headingDeg = o.optDouble("hdg", 0.0).toFloat(),
+                            pitchDeg = o.optDouble("pitch", 0.0).toFloat(),
+                            rollDeg = o.optDouble("roll", 0.0).toFloat(),
+                            pressureHpa = if (o.has("p")) o.optDouble("p").toFloat() else null
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 7
+        const val CURRENT_QUICK_TOOLS_VERSION = 8
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -517,5 +667,14 @@ class SettingsRepository(context: Context) {
         const val KEY_BARO_QNH = "baro_sea_level_qnh_hpa"
         const val KEY_SHOW_BARO_TELEMETRY = "show_baro_in_telemetry"
         const val KEY_ACTIVE_PROFILE = "active_compass_profile"
+        const val KEY_ACTIVE_CUSTOM_PROFILE = "active_custom_profile_id"
+        const val KEY_CUSTOM_PROFILES = "custom_smart_profiles"
+        const val KEY_FIELD_LOG = "field_log_entries"
+        const val KEY_PROXIMITY_ALERT_ENABLED = "proximity_alert_enabled"
+        const val KEY_PROXIMITY_ALERT_RADIUS = "proximity_alert_radius_m"
+        const val KEY_SHOW_AIM_LOUPE = "show_aim_loupe"
+        const val KEY_HORIZON_LABEL_SCALE = "horizon_label_scale"
+        const val KEY_SHOW_CELESTIAL_EQUATOR = "show_celestial_equator"
+        const val KEY_SHOW_HORIZON_DISTANCE = "show_horizon_distance"
     }
 }

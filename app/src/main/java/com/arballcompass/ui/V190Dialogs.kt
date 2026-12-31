@@ -30,9 +30,9 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Button
@@ -978,7 +978,7 @@ fun ElevSpeedGraphDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.ShowChart, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                     Column {
                         Text(
                             AppStrings.pick(appLang, "Elevation & Speed Graph", "مخطط الارتفاع والسرعة الحي"),

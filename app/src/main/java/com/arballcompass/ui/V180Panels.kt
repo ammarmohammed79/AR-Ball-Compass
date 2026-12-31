@@ -200,14 +200,19 @@ fun LanguagePickerDialog(
 }
 
 /**
- * #8 One-Tap Smart Profiles / Presets Floating Quick Dock Panel.
+ * #8 & #5 One-Tap Smart Profiles + Custom User Profiles Floating Quick Dock Panel.
  */
 @Composable
 fun SmartProfilesPanel(
     activeProfile: CompassProfile?,
+    activeCustomProfileId: String? = null,
+    customProfiles: List<com.arballcompass.model.CustomProfile> = emptyList(),
     appLang: AppLanguage,
     nightRed: Boolean,
     onSelectProfile: (CompassProfile?) -> Unit,
+    onSelectCustomProfile: (com.arballcompass.model.CustomProfile) -> Unit = {},
+    onSaveCustomProfile: (String) -> Unit = {},
+    onDeleteCustomProfile: (String) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -217,6 +222,9 @@ fun SmartProfilesPanel(
     val ink = if (nightRed) NightRedInk else InkPrimary
     val muted = if (nightRed) NightRedInkMuted else InkSecondary
     val accent = MaterialTheme.colorScheme.primary
+
+    var showCreateInput by remember { mutableStateOf(false) }
+    var newProfileName by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -241,13 +249,58 @@ fun SmartProfilesPanel(
                     fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = muted, modifier = Modifier.size(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accent.copy(alpha = 0.14f))
+                        .clickable { showCreateInput = !showCreateInput }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        AppStrings.pick(appLang, "+ Save", "+ حفظ"),
+                        color = accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = muted, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        if (showCreateInput) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = newProfileName,
+                    onValueChange = { newProfileName = it },
+                    placeholder = { Text(AppStrings.pick(appLang, "Profile name...", "اسم البروفيل..."), fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        if (newProfileName.isNotBlank()) {
+                            onSaveCustomProfile(newProfileName.trim())
+                            newProfileName = ""
+                            showCreateInput = false
+                        }
+                    },
+                    enabled = newProfileName.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(AppStrings.pick(appLang, "Save", "حفظ"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
         // Off (Standard / Manual Mode) option
-        val isOff = activeProfile == null
+        val isOff = activeProfile == null && activeCustomProfileId == null
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -283,7 +336,7 @@ fun SmartProfilesPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowItems.forEach { profile ->
-                    val selected = activeProfile == profile
+                    val selected = activeProfile == profile && activeCustomProfileId == null
                     val icon = when (profile) {
                         CompassProfile.CITY_DRIVE -> Icons.Rounded.DirectionsCar
                         CompassProfile.HIKING -> Icons.Rounded.Terrain
@@ -322,6 +375,44 @@ fun SmartProfilesPanel(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+
+        if (customProfiles.isNotEmpty()) {
+            HorizontalDivider(color = border)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                customProfiles.forEach { cp ->
+                    val sel = activeCustomProfileId == cp.id
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) accent.copy(alpha = 0.16f) else softBg)
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else border, RoundedCornerShape(10.dp))
+                            .clickable { onSelectCustomProfile(cp) }
+                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            cp.name,
+                            color = if (sel) ink else muted,
+                            fontSize = 11.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        IconButton(
+                            onClick = { onDeleteCustomProfile(cp.id) },
+                            modifier = Modifier.size(20.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Delete", tint = muted, modifier = Modifier.size(13.dp))
+                        }
                     }
                 }
             }

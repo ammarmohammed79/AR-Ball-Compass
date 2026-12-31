@@ -248,8 +248,9 @@ object V180ProMath {
      * (custom waypoints, tracked cities, routes, parked car, language preferences, and QNH).
      */
     fun applyProfile(current: CompassSettings, profile: CompassProfile): CompassSettings {
+        val base = current.copy(activeCustomProfileId = null)
         return when (profile) {
-            CompassProfile.CITY_DRIVE -> current.copy(
+            CompassProfile.CITY_DRIVE -> base.copy(
                 activeProfile = profile,
                 uiVisualMode = UiVisualMode.LIGHT_WHITE,
                 highContrastMode = true,
@@ -264,12 +265,13 @@ object V180ProMath {
                 showAviationTape = false,
                 showSunMoonPath = false,
                 showStarsOverlay = false,
+                showCelestialEquator = false,
                 showClinometer = false,
                 showMiniRadar = true,
                 reticleStyle = ReticleStyle.STANDARD,
                 coordinateFormat = CoordinateFormat.DECIMAL
             )
-            CompassProfile.HIKING -> current.copy(
+            CompassProfile.HIKING -> base.copy(
                 activeProfile = profile,
                 uiVisualMode = UiVisualMode.LIGHT_WHITE,
                 highContrastMode = false,
@@ -286,13 +288,14 @@ object V180ProMath {
                 showSunMoonPath = true,
                 pathThickness = PathThickness.MEDIUM,
                 showStarsOverlay = false,
+                showCelestialEquator = false,
                 showClinometer = true,
                 showMiniRadar = true,
                 showOffScreenArrows = true,
                 showBaroInTelemetry = true,
                 reticleStyle = ReticleStyle.TARGET_RING
             )
-            CompassProfile.ASTRONOMY -> current.copy(
+            CompassProfile.ASTRONOMY -> base.copy(
                 activeProfile = profile,
                 uiVisualMode = UiVisualMode.NIGHT_VISION_RED,
                 highContrastMode = false,
@@ -305,12 +308,13 @@ object V180ProMath {
                 showSunMoonPath = true,
                 pathThickness = PathThickness.BOLD,
                 showStarsOverlay = true,
+                showCelestialEquator = true,
                 showAviationTape = false,
                 showClinometer = false,
                 gridOpacity = 0.68f,
                 reticleStyle = ReticleStyle.MINIMAL_DOT
             )
-            CompassProfile.SURVEYOR -> current.copy(
+            CompassProfile.SURVEYOR -> base.copy(
                 activeProfile = profile,
                 uiVisualMode = UiVisualMode.LIGHT_WHITE,
                 highContrastMode = true,
@@ -324,6 +328,7 @@ object V180ProMath {
                 showMountainPeaks = true,
                 truePeakElevation = true,
                 showLandmarks = true,
+                showCelestialEquator = false,
                 showClinometer = true,
                 showBaroInTelemetry = true,
                 showMiniRadar = true,
@@ -333,13 +338,15 @@ object V180ProMath {
     }
 
     /**
-     * Turns Smart Profiles OFF (`activeProfile = null`) and restores clean standard defaults
-     * while preserving all user data (waypoints, tracked cities, routes, parked car, languages, QNH, dock).
+     * Turns Smart Profiles OFF (`activeProfile = null`, `activeCustomProfileId = null`) and restores
+     * clean standard defaults while preserving all user data (waypoints, tracked cities, routes,
+     * parked car, field logs, custom profiles, languages, QNH, dock).
      */
     fun clearProfile(current: CompassSettings): CompassSettings {
         val defaults = CompassSettings()
         return current.copy(
             activeProfile = null,
+            activeCustomProfileId = null,
             uiVisualMode = defaults.uiVisualMode,
             highContrastMode = defaults.highContrastMode,
             sphereLayout = defaults.sphereLayout,
@@ -355,10 +362,12 @@ object V180ProMath {
             showForestsAndNature = defaults.showForestsAndNature,
             truePeakElevation = defaults.truePeakElevation,
             horizonRangeKm = defaults.horizonRangeKm,
+            horizonLabelScale = defaults.horizonLabelScale,
             showSpeedAndEta = defaults.showSpeedAndEta,
             showSunMoonPath = defaults.showSunMoonPath,
             pathThickness = defaults.pathThickness,
             showStarsOverlay = defaults.showStarsOverlay,
+            showCelestialEquator = defaults.showCelestialEquator,
             showClinometer = defaults.showClinometer,
             showMiniRadar = defaults.showMiniRadar,
             showOffScreenArrows = defaults.showOffScreenArrows,

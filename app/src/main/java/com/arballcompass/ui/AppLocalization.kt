@@ -527,6 +527,69 @@ object AppLocalization {
             "th" to "ค้นหา 30 ภาษา...", "nl" to "Zoek in 30 talen...", "pl" to "Szukaj wśród 30 języków...",
             "uk" to "Пошук серед 30 мов...", "el" to "Αναζήτηση σε 30 γλώσσες...", "sv" to "Sök bland 30 språk...",
             "ro" to "Caută în 30 de limbi...", "cs" to "Hledat ve 30 jazycích...", "sw" to "Tafuta lugha 30..."
+        ),
+        "Project" to mapOf(
+            "ckb" to "ئاڕاستە", "tr" to "Yansıt", "fa" to "نقطه‌یابی", "fr" to "Projeter",
+            "es" to "Proyectar", "de" to "Projizieren", "it" to "Proietta", "pt" to "Projetar",
+            "ru" to "Проекция", "zh" to "投影定位", "zh-TW" to "投影定位", "ja" to "投影", "ko" to "투영",
+            "hi" to "प्रोजेक्ट", "ur" to "تخمینہ", "bn" to "প্রজেক্ট", "id" to "Proyeksi",
+            "ms" to "Unjuran", "vi" to "Chiếu điểm", "th" to "คำนวณจุด", "nl" to "Projectie",
+            "pl" to "Rzutuj", "uk" to "Проєкція", "el" to "Προβολή", "sv" to "Projicera",
+            "ro" to "Proiecție", "cs" to "Projekce", "sw" to "Kadiria"
+        ),
+        "Loupe" to mapOf(
+            "ckb" to "هاوێنە", "tr" to "Büyüteç", "fa" to "ذره‌بین", "fr" to "Loupe",
+            "es" to "Lupa", "de" to "Lupe", "it" to "Lente", "pt" to "Lupa",
+            "ru" to "Лупа", "zh" to "瞄准镜", "zh-TW" to "瞄準鏡", "ja" to "ルーペ", "ko" to "확대경",
+            "hi" to "लेंस", "ur" to "عدسہ", "bn" to "লুপ", "id" to "Kaca Pembesar",
+            "ms" to "Kanta", "vi" to "Kính lúp", "th" to "เลนส์ซูม", "nl" to "Loep",
+            "pl" to "Lupa", "uk" to "Лупа", "el" to "Φακός", "sv" to "Lupp",
+            "ro" to "Lupă", "cs" to "Lupa", "sw" to "Kioo"
+        ),
+        "Alert" to mapOf(
+            "ckb" to "ئاگادارکردنەوە", "tr" to "Uyarı", "fa" to "هشدار", "fr" to "Alerte",
+            "es" to "Alerta", "de" to "Alarm", "it" to "Avviso", "pt" to "Alerta",
+            "ru" to "Сигнал", "zh" to "接近提醒", "zh-TW" to "接近提醒", "ja" to "近接通知", "ko" to "근접 알림",
+            "hi" to "अलर्ट", "ur" to "الرٹ", "bn" to "সতর্কতা", "id" to "Peringatan",
+            "ms" to "Amaran", "vi" to "Cảnh báo", "th" to "แจ้งเตือน", "nl" to "Melding",
+            "pl" to "Alert", "uk" to "Сповіщення", "el" to "Ειδοποίηση", "sv" to "Varning",
+            "ro" to "Alertă", "cs" to "Upozornění", "sw" to "Tahadhari"
+        ),
+        "Clean" to mapOf(
+            "ckb" to "پاک", "tr" to "Temiz", "fa" to "تمیز", "fr" to "Épuré",
+            "es" to "Limpio", "de" to "Klar", "it" to "Pulito", "pt" to "Limpo",
+            "ru" to "Чисто", "zh" to "纯净", "zh-TW" to "純淨", "ja" to "クリア", "ko" to "깔끔",
+            "hi" to "साफ़", "ur" to "صاف", "bn" to "পরিষ্কার", "id" to "Bersih",
+            "ms" to "Bersih", "vi" to "Gọn", "th" to "โล่ง", "nl" to "Schoon",
+            "pl" to "Czysty", "uk" to "Чисто", "el" to "Καθαρό", "sv" to "Ren",
+            "ro" to "Curat", "cs" to "Čistý", "sw" to "Safi"
+        ),
+        "Small" to mapOf(
+            "ckb" to "بچووک", "tr" to "Küçük", "fa" to "کوچک", "fr" to "Petit",
+            "es" to "Pequeño", "de" to "Klein", "it" to "Piccolo", "pt" to "Pequeno",
+            "ru" to "Малый", "zh" to "小", "zh-TW" to "小", "ja" to "小", "ko" to "작게",
+            "hi" to "छोटा", "ur" to "چھوٹا", "bn" to "ছোট", "id" to "Kecil",
+            "ms" to "Kecil", "vi" to "Nhỏ", "th" to "เล็ก", "nl" to "Klein",
+            "pl" to "Mały", "uk" to "Малий", "el" to "Μικρό", "sv" to "Liten",
+            "ro" to "Mic", "cs" to "Malý", "sw" to "Ndogo"
+        ),
+        "Medium" to mapOf(
+            "ckb" to "مامناوەند", "tr" to "Orta", "fa" to "متوسط", "fr" to "Moyen",
+            "es" to "Mediano", "de" to "Mittel", "it" to "Medio", "pt" to "Médio",
+            "ru" to "Средний", "zh" to "中", "zh-TW" to "中", "ja" to "中", "ko" to "보통",
+            "hi" to "मध्यम", "ur" to "درمیانہ", "bn" to "মাঝারি", "id" to "Sedang",
+            "ms" to "Sederhana", "vi" to "Vừa", "th" to "กลาง", "nl" to "Normaal",
+            "pl" to "Średni", "uk" to "Середній", "el" to "Μεσαίο", "sv" to "Mellan",
+            "ro" to "Mediu", "cs" to "Střední", "sw" to "Wastani"
+        ),
+        "Large" to mapOf(
+            "ckb" to "گەورە", "tr" to "Büyük", "fa" to "بزرگ", "fr" to "Grand",
+            "es" to "Grande", "de" to "Groß", "it" to "Grande", "pt" to "Grande",
+            "ru" to "Крупный", "zh" to "大", "zh-TW" to "大", "ja" to "大", "ko" to "크게",
+            "hi" to "बड़ा", "ur" to "بڑا", "bn" to "বড়", "id" to "Besar",
+            "ms" to "Besar", "vi" to "Lớn", "th" to "ใหญ่", "nl" to "Groot",
+            "pl" to "Duży", "uk" to "Великий", "el" to "Μεγάλο", "sv" to "Stor",
+            "ro" to "Mare", "cs" to "Velký", "sw" to "Kubwa"
         )
     )
 

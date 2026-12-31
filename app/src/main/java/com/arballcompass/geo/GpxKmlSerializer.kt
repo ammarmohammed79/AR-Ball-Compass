@@ -1,7 +1,9 @@
 package com.arballcompass.geo
 
 import com.arballcompass.model.BacktrackPoint
+import com.arballcompass.model.CityLocation
 import com.arballcompass.model.CustomWaypoint
+import com.arballcompass.model.RouteStop
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -9,13 +11,16 @@ import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Pure Kotlin GPX 1.1 exporter and GPX / KML waypoint importer for backup and field navigation exchange.
+ * Pure Kotlin GPX 1.1 & KML 2.2 exporter and GPX / KML waypoint importer
+ * for Google Earth, OsmAnd, Garmin, and field navigation exchange.
  */
 object GpxKmlSerializer {
 
     fun exportGpx(
         waypoints: List<CustomWaypoint>,
-        backtrackTrail: List<BacktrackPoint> = emptyList()
+        backtrackTrail: List<BacktrackPoint> = emptyList(),
+        trackedCities: List<CityLocation> = emptyList(),
+        routeStops: List<RouteStop> = emptyList()
     ): String {
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -24,7 +29,7 @@ object GpxKmlSerializer {
         sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
         sb.appendLine("""<gpx version="1.1" creator="AR Ball Compass" xmlns="http://www.topografix.com/GPX/1/1">""")
         sb.appendLine("  <metadata>")
-        sb.appendLine("    <name>AR Ball Compass Waypoints</name>")
+        sb.appendLine("    <name>AR Ball Compass Waypoints &amp; Routes</name>")
         sb.appendLine("    <time>${isoFormat.format(Date())}</time>")
         sb.appendLine("  </metadata>")
 
@@ -39,7 +44,40 @@ object GpxKmlSerializer {
             )
             sb.appendLine("    <ele>${String.format(Locale.US, "%.1f", wp.altitudeMeters)}</ele>")
             sb.appendLine("    <name>${escapeXml(wp.name)}</name>")
+            sb.appendLine("    <type>${escapeXml(wp.category.displayName)}</type>")
             sb.appendLine("  </wpt>")
+        }
+
+        for (city in trackedCities) {
+            sb.appendLine(
+                String.format(
+                    Locale.US,
+                    """  <wpt lat="%.6f" lon="%.6f">""",
+                    city.latitude,
+                    city.longitude
+                )
+            )
+            city.elevationMeters?.let { sb.appendLine("    <ele>$it.0</ele>") }
+            sb.appendLine("    <name>${escapeXml(city.name)}</name>")
+            sb.appendLine("    <type>Tracked Target</type>")
+            sb.appendLine("  </wpt>")
+        }
+
+        if (routeStops.isNotEmpty()) {
+            sb.appendLine("  <rte>")
+            sb.appendLine("    <name>AR Ball Compass Route</name>")
+            for (stop in routeStops) {
+                sb.appendLine(
+                    String.format(
+                        Locale.US,
+                        """    <rtept lat="%.6f" lon="%.6f"><name>%s</name></rtept>""",
+                        stop.latitude,
+                        stop.longitude,
+                        escapeXml(stop.name)
+                    )
+                )
+            }
+            sb.appendLine("  </rte>")
         }
 
         if (backtrackTrail.isNotEmpty()) {
@@ -64,6 +102,104 @@ object GpxKmlSerializer {
 
         sb.appendLine("</gpx>")
         return sb.toString()
+    }
+
+    /**
+     * #4 Full KML 2.2 exporter compatible with Google Earth, OsmAnd, and GIS tools.
+     */
+    fun exportKml(
+        waypoints: List<CustomWaypoint>,
+        trackedCities: List<CityLocation> = emptyList(),
+        routeStops: List<RouteStop> = emptyList(),
+        backtrackTrail: List<BacktrackPoint> = emptyList()
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<kml xmlns="http://www.opengis.net/kml/2.2">""")
+        sb.appendLine("  <Document>")
+        sb.appendLine("    <name>AR Ball Compass Export</name>")
+        sb.appendLine("    <Style id=\"routeLine\"><LineStyle><color>ffeb6325</color><width>3</width></LineStyle></Style>")
+        sb.appendLine("    <Style id=\"trailLine\"><LineStyle><color>ff0677d9</color><width>3</width></LineStyle></Style>")
+
+        for (wp in waypoints) {
+            sb.appendLine("    <Placemark>")
+            sb.appendLine("      <name>${escapeXml(wp.name)}</name>")
+            sb.appendLine("      <description>${escapeXml(wp.category.displayName)}</description>")
+            sb.appendLine(
+                String.format(
+                    Locale.US,
+                    "      <Point><coordinates>%.6f,%.6f,%.1f</coordinates></Point>",
+                    wp.longitude,
+                    wp.latitude,
+                    wp.altitudeMeters
+                )
+            )
+            sb.appendLine("    </Placemark>")
+        }
+
+        for (city in trackedCities) {
+            sb.appendLine("    <Placemark>")
+            sb.appendLine("      <name>${escapeXml(city.name)}</name>")
+            sb.appendLine("      <description>Tracked Target</description>")
+            sb.appendLine(
+                String.format(
+                    Locale.US,
+                    "      <Point><coordinates>%.6f,%.6f,%.1f</coordinates></Point>",
+                    city.longitude,
+                    city.latitude,
+                    (city.elevationMeters ?: 0).toDouble()
+                )
+            )
+            sb.appendLine("    </Placemark>")
+        }
+
+        if (routeStops.size >= 2) {
+            sb.appendLine("    <Placemark>")
+            sb.appendLine("      <name>AR Ball Compass Route</name>")
+            sb.appendLine("      <styleUrl>#routeLine</styleUrl>")
+            sb.appendLine("      <LineString><tessellate>1</tessellate><coordinates>")
+            val coords = routeStops.joinToString(" ") {
+                String.format(Locale.US, "%.6f,%.6f,0", it.longitude, it.latitude)
+            }
+            sb.appendLine("        $coords")
+            sb.appendLine("      </coordinates></LineString>")
+            sb.appendLine("    </Placemark>")
+        }
+
+        if (backtrackTrail.size >= 2) {
+            sb.appendLine("    <Placemark>")
+            sb.appendLine("      <name>Backtrack Trail</name>")
+            sb.appendLine("      <styleUrl>#trailLine</styleUrl>")
+            sb.appendLine("      <LineString><tessellate>1</tessellate><coordinates>")
+            val coords = backtrackTrail.joinToString(" ") {
+                String.format(Locale.US, "%.6f,%.6f,%.1f", it.longitude, it.latitude, it.altitudeMeters)
+            }
+            sb.appendLine("        $coords")
+            sb.appendLine("      </coordinates></LineString>")
+            sb.appendLine("    </Placemark>")
+        }
+
+        sb.appendLine("  </Document>")
+        sb.appendLine("</kml>")
+        return sb.toString()
+    }
+
+    /**
+     * Merges newly imported waypoints while skipping near-identical duplicates (< 10 m with same name).
+     */
+    fun deduplicateWaypoints(
+        existing: List<CustomWaypoint>,
+        imported: List<CustomWaypoint>
+    ): List<CustomWaypoint> {
+        val out = existing.toMutableList()
+        for (cand in imported) {
+            val isDup = out.any { cur ->
+                cur.name.equals(cand.name, ignoreCase = true) &&
+                    GeoMath.distanceKm(cur.latitude, cur.longitude, cand.latitude, cand.longitude) < 0.01
+            }
+            if (!isDup) out.add(cand)
+        }
+        return out
     }
 
     /**
@@ -123,6 +259,8 @@ object GpxKmlSerializer {
         val out = mutableListOf<CustomWaypoint>()
         for (match in placemarkRegex.findAll(xml)) {
             val body = match.groupValues[1]
+            // Skip LineString placemarks when extracting point pins
+            if (body.contains("<LineString", ignoreCase = true) && !body.contains("<Point", ignoreCase = true)) continue
             val coordsRaw = coordsTag.find(body)?.groupValues?.get(1)?.trim() ?: continue
             val firstTuple = coordsRaw.split(Regex("""\s+""")).firstOrNull() ?: continue
             val parts = firstTuple.split(",")

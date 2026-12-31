@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddLocationAlt
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -43,7 +45,9 @@ import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -64,13 +68,13 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.PanoramaHorizontal
 import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.WbTwilight
@@ -454,7 +458,29 @@ fun CompassHudOverlay(
                             onClear = onClearBearingLock
                         )
                     }
+
+                    if (settings.showAimLoupe) {
+                        ArAimLoupeOverlay(
+                            uiState = uiState,
+                            settings = settings,
+                            visibleMarkers = visibleMarkers,
+                            appLang = appLang,
+                            nightRed = nightRed,
+                            onClose = dockV160.onToggleAimLoupe
+                        )
+                    }
                 }
+            }
+
+            // #8 Proximity Geofence Alert Banner
+            dockV160.activeProximityHit?.let { hit ->
+                ProximityAlertBanner(
+                    hit = hit,
+                    appLang = appLang,
+                    nightRed = nightRed,
+                    onDismiss = dockV160.onDismissProximityHit,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // Status / interference alerts
@@ -669,9 +695,14 @@ fun CompassHudOverlay(
             if (dockV160.showProfilesPanel) {
                 SmartProfilesPanel(
                     activeProfile = settings.activeProfile,
+                    activeCustomProfileId = settings.activeCustomProfileId,
+                    customProfiles = settings.customProfiles,
                     appLang = appLang,
                     nightRed = nightRed,
                     onSelectProfile = dockV160.onSelectProfile,
+                    onSelectCustomProfile = dockV160.onSelectCustomProfile,
+                    onSaveCustomProfile = dockV160.onSaveCustomProfile,
+                    onDeleteCustomProfile = dockV160.onDeleteCustomProfile,
                     onClose = dockV160.onCloseActivePanel
                 )
             }
@@ -718,7 +749,7 @@ fun CompassHudOverlay(
                     tool = QuickTool.PROFILES,
                     icon = Icons.Rounded.AutoAwesome,
                     label = AppStrings.pick(appLang, "Profiles", "الأوضاع"),
-                    active = dockV160.showProfilesPanel || settings.activeProfile != null,
+                    active = dockV160.showProfilesPanel || settings.activeProfile != null || settings.activeCustomProfileId != null,
                     activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
                     onClick = dockV160.onToggleProfilesPanel
                 ),
@@ -764,7 +795,7 @@ fun CompassHudOverlay(
                 ),
                 QuickDockItemSpec(
                     tool = QuickTool.ELEV_SPEED_GRAPH,
-                    icon = Icons.Rounded.ShowChart,
+                    icon = Icons.AutoMirrored.Rounded.ShowChart,
                     label = AppStrings.pick(appLang, "Graph", "مخطط"),
                     active = false,
                     activeColor = if (nightRed) NightRedInk else GpsGreen,
@@ -777,6 +808,46 @@ fun CompassHudOverlay(
                     active = false,
                     activeColor = if (nightRed) NightRedInk else Color(0xFF0D9488),
                     onClick = dockV160.onOpenPeaksSkyline
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PROJECTION,
+                    icon = Icons.Rounded.MyLocation,
+                    label = AppStrings.pick(appLang, "Project", "إسقاط"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFE11D48),
+                    onClick = dockV160.onOpenProjection
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.FIELD_LOG,
+                    icon = Icons.Rounded.EditNote,
+                    label = AppStrings.pick(appLang, "Log (${settings.fieldLogEntries.size})", "سجل (${settings.fieldLogEntries.size})"),
+                    active = settings.fieldLogEntries.isNotEmpty(),
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
+                    onClick = dockV160.onOpenFieldLog
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.AR_LOUPE,
+                    icon = Icons.Rounded.CenterFocusStrong,
+                    label = AppStrings.pick(appLang, "Loupe", "عدسة"),
+                    active = settings.showAimLoupe,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0EA5E9),
+                    onClick = dockV160.onToggleAimLoupe
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PROXIMITY_ALERT,
+                    icon = Icons.Rounded.NotificationsActive,
+                    label = AppStrings.pick(appLang, "Alert", "تنبيه"),
+                    active = settings.proximityAlertEnabled,
+                    activeColor = if (nightRed) NightRedInk else GpsGreen,
+                    onClick = dockV160.onToggleProximityAlert
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.CLEAN_HUD,
+                    icon = Icons.Rounded.VisibilityOff,
+                    label = AppStrings.pick(appLang, "Clean", "صافي"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onEnterCleanHud
                 ),
                 QuickDockItemSpec(
                     tool = QuickTool.BAROMETER,
@@ -1077,7 +1148,8 @@ fun CompassHudOverlay(
             ).filter { it.tool in enabledTools && it.visible }
 
             val barSpecs = if (settings.compactDockWithMore) {
-                allDockSpecs.filter { it.tool in settings.pinnedQuickTools }.ifEmpty { allDockSpecs.take(6) }
+                val byTool = allDockSpecs.associateBy { it.tool }
+                settings.pinnedQuickTools.mapNotNull { byTool[it] }.ifEmpty { allDockSpecs.take(6) }
             } else {
                 allDockSpecs
             }
@@ -1386,8 +1458,14 @@ private fun TopLeftUnifiedTelemetry(
             } else {
                 ""
             }
+            val horSuffix = if (settings.showHorizonDistance && loc.hasFix) {
+                val hMetrics = com.arballcompass.geo.V200ProMath.computeHorizonMetrics(loc.altitudeMeters)
+                "  •  HOR ${GeoMath.formatDistance(hMetrics.opticalDistanceKm, settings.distanceUnit)}"
+            } else {
+                ""
+            }
             Text(
-                text = "$altBase$baroSuffix",
+                text = "$altBase$baroSuffix$horSuffix",
                 style = TextStyle(
                     color = primaryColor,
                     fontSize = TopHudUniformFontSize,

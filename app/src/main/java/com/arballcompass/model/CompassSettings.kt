@@ -149,7 +149,13 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     TARGETS_BOARD("Targets", "لوحة الأهداف"),
     BEZEL_COMPASS("Bezel Dial", "بوصلة الملاح"),
     ELEV_SPEED_GRAPH("Live Graph", "مخطط الارتفاع"),
-    PEAKS_SKYLINE("Peaks Graph", "مخطط القمم");
+    PEAKS_SKYLINE("Peaks Graph", "مخطط القمم"),
+    // v2.0.0 Pro Field & UX Expansion
+    PROJECTION("Projection", "إسقاط هدف"),
+    FIELD_LOG("Field Log", "دفتر الميدان"),
+    AR_LOUPE("Aim Loupe", "عدسة تصويب"),
+    PROXIMITY_ALERT("Geo Alert", "تنبيه اقتراب"),
+    CLEAN_HUD("Clean AR", "شاشة صافية");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
@@ -262,6 +268,55 @@ enum class SphereTheme(
     )
 }
 
+enum class HorizonLabelScale(
+    val scaleFactor: Float,
+    val displayName: String,
+    val arabicName: String
+) {
+    SMALL(0.80f, "Small", "صغير"),
+    MEDIUM(1.00f, "Medium", "متوسط"),
+    LARGE(1.22f, "Large", "كبير")
+}
+
+data class CustomProfile(
+    val id: String,
+    val name: String,
+    val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
+    val highContrastMode: Boolean = false,
+    val sphereLayout: SphereLayout = SphereLayout.CLASSIC_WIREFRAME,
+    val sphereTheme: SphereTheme = SphereTheme.CYBER_CYAN,
+    val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
+    val showHorizonCities: Boolean = true,
+    val showMountainPeaks: Boolean = true,
+    val showLandmarks: Boolean = true,
+    val showAirports: Boolean = true,
+    val showRiversAndLakes: Boolean = true,
+    val showForestsAndNature: Boolean = true,
+    val showSunMoonPath: Boolean = true,
+    val showStarsOverlay: Boolean = true,
+    val showAviationTape: Boolean = false,
+    val showClinometer: Boolean = false,
+    val showMiniRadar: Boolean = true,
+    val showBaroInTelemetry: Boolean = true,
+    val horizonRangeKm: Float = 600f,
+    val horizonLabelScale: HorizonLabelScale = HorizonLabelScale.MEDIUM,
+    val showCelestialEquator: Boolean = false
+)
+
+data class FieldLogEntry(
+    val id: String,
+    val timestampMs: Long,
+    val title: String,
+    val note: String = "",
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeMeters: Double,
+    val headingDeg: Float,
+    val pitchDeg: Float,
+    val rollDeg: Float,
+    val pressureHpa: Float? = null
+)
+
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
     val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
@@ -320,5 +375,15 @@ data class CompassSettings(
     val customWaypoints: List<CustomWaypoint> = emptyList(),
     val baroSeaLevelQnhHpa: Float = 1013.25f,
     val showBaroInTelemetry: Boolean = true,
-    val activeProfile: CompassProfile? = null
+    val activeProfile: CompassProfile? = null,
+    // v2.0.0 Pro Field & UX Expansion
+    val activeCustomProfileId: String? = null,
+    val customProfiles: List<CustomProfile> = emptyList(),
+    val fieldLogEntries: List<FieldLogEntry> = emptyList(),
+    val proximityAlertEnabled: Boolean = false,
+    val proximityAlertRadiusMeters: Int = 250,
+    val showAimLoupe: Boolean = false,
+    val horizonLabelScale: HorizonLabelScale = HorizonLabelScale.MEDIUM,
+    val showCelestialEquator: Boolean = false,
+    val showHorizonDistance: Boolean = true
 )

@@ -98,6 +98,15 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
     private var hasLocationFix: Boolean = false
 
     @Volatile
+    private var observerLatitudeDeg: Double = 33.3152
+
+    private var cachedEquatorLatDeg: Double = Double.NaN
+    private var celestialEquatorAboveBuf: FloatBuffer? = null
+    private var celestialEquatorAboveCount: Int = 0
+    private var celestialEquatorBelowBuf: FloatBuffer? = null
+    private var celestialEquatorBelowCount: Int = 0
+
+    @Volatile
     private var detectedCameraFovDeg: Float? = null
 
     @Volatile
@@ -166,9 +175,12 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         isLiveCameraActive = liveCameraActive
     }
 
-    fun updateLocationDeclination(declination: Float, hasFix: Boolean) {
+    fun updateLocationDeclination(declination: Float, hasFix: Boolean, latitudeDeg: Double = observerLatitudeDeg) {
         declinationDeg = declination
         hasLocationFix = hasFix
+        if (hasFix) {
+            observerLatitudeDeg = latitudeDeg
+        }
     }
 
     fun updateDetectedCameraFov(fovDeg: Float?) {
@@ -190,9 +202,10 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         cityLanguage: CityNameLanguage,
         zoomRatio: Float,
         trailPoints: List<CityOverlayGlLayer.TrailBearingPoint> = emptyList(),
-        highContrast: Boolean = false
+        highContrast: Boolean = false,
+        labelScaleFactor: Float = 1f
     ) {
-        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints, highContrast)
+        cityLayer.updateMarkers(markers, distanceUnit, cityLanguage, zoomRatio, trailPoints, highContrast, labelScaleFactor)
     }
 
     fun updateCelestial(
@@ -555,6 +568,16 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
             )
         }
 
+        // --- PASS 3.5: Celestial Equator 3D Dashed Great Circle (#10) ---
+        if (currentSettings.showCelestialEquator) {
+            drawCelestialEquator(
+                trueNorthMvp = trueNorthMvpMatrix,
+                opacity = opacity,
+                nightRed = nightRed,
+                highContrast = highContrast
+            )
+        }
+
         // --- PASS 4: Vivid Sun & Moon Diurnal Ribbons + Sunrise/Sunset Horizon Markers ---
         if (currentSettings.showSunMoonPath && hasLocationFix) {
             celestialLayer.syncIfNeeded()
@@ -599,6 +622,54 @@ class SphereCompassRenderer : GLSurfaceView.Renderer {
         if (captureCb != null && viewportWidth > 0 && viewportHeight > 0) {
             runCatching { readFramebufferBitmap(viewportWidth, viewportHeight) }
                 .onSuccess { bmp -> captureCb(bmp) }
+        }
+    }
+
+    private fun drawCelestialEquator(
+        trueNorthMvp: FloatArray,
+        opacity: Float,
+        nightRed: Boolean,
+        highContrast: Boolean
+    ) {
+        val lat = observerLatitudeDeg
+        if (cachedEquatorLatDeg.isNaN() || abs(cachedEquatorLatDeg - lat) > 0.25) {
+            cachedEquatorLatDeg = lat
+            val pts = com.arballcompass.geo.V200ProMath.computeCelestialEquatorArc(lat, steps = 144)
+            val r = SphereGeometryBuilder.SPHERE_RADIUS * 0.955f
+            val aboveVerts = mutableListOf<Float>()
+            val belowVerts = mutableListOf<Float>()
+            for (i in 0 until pts.size - 1) {
+                // Crisp dashed pattern (draw every even segment)
+                if (i % 2 != 0) continue
+                val a = pts[i]
+                val b = pts[i + 1]
+                val pA = OrientationMath.sphericalEnuToCartesian(a.azimuthDeg, a.altitudeDeg, r)
+                val pB = OrientationMath.sphericalEnuToCartesian(b.azimuthDeg, b.altitudeDeg, r)
+                if (a.altitudeDeg >= -1f || b.altitudeDeg >= -1f) {
+                    aboveVerts.addAll(pA.toList()); aboveVerts.addAll(pB.toList())
+                } else {
+                    belowVerts.addAll(pA.toList()); belowVerts.addAll(pB.toList())
+                }
+            }
+            celestialEquatorAboveBuf = if (aboveVerts.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(aboveVerts) else null
+            celestialEquatorAboveCount = aboveVerts.size / 3
+            celestialEquatorBelowBuf = if (belowVerts.isNotEmpty()) SphereGeometryBuilder.toFloatBuffer(belowVerts) else null
+            celestialEquatorBelowCount = belowVerts.size / 3
+        }
+
+        GLES30.glUseProgram(lineProgram)
+        GLES30.glUniformMatrix4fv(lineMvpHandle, 1, false, trueNorthMvp, 0)
+        val aboveColor = if (nightRed) floatArrayOf(1.0f, 0.32f, 0.28f, 0.85f) else floatArrayOf(0.56f, 0.72f, 1.0f, 0.90f)
+        val belowColor = if (nightRed) floatArrayOf(0.75f, 0.16f, 0.14f, 0.32f) else floatArrayOf(0.56f, 0.72f, 1.0f, 0.28f)
+
+        celestialEquatorAboveBuf?.let { buf ->
+            if (highContrast && !nightRed) {
+                drawLines(buf, celestialEquatorAboveCount, 5.2f, floatArrayOf(0f, 0f, 0f, 0.65f), 1f)
+            }
+            drawLines(buf, celestialEquatorAboveCount, if (highContrast) 3.4f else 2.4f, aboveColor, opacity)
+        }
+        celestialEquatorBelowBuf?.let { buf ->
+            drawLines(buf, celestialEquatorBelowCount, 1.5f, belowColor, opacity)
         }
     }
 
