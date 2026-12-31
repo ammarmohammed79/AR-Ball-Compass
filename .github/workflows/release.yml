@@ -105,19 +105,9 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.9.0
-          - **2 New 3D AR Ball Layouts (\`L8\` & \`L9\` — 9 Total in a 3×3 Grid)**:
-            - **\`L8\` Gyro Gimbal**: 3 interlocking precision gyroscope rings (Azimuth Vernier ring, N-S Meridian, E-W Prime Vertical) with accent gimbal ticks while keeping the camera view wide open.
-            - **\`L9\` Hex Honeycomb Dome**: Futuristic Goldberg polyhedron hexagonal + pentagonal 3D sphere wrapping around you at 60fps.
-          - **New Nature Horizon Layers (Rivers, Lakes, Forests & Waterfalls)**: Toggle **Show Rivers & Lakes** (aqua pills: Tigris, Euphrates, Shatt al-Arab, Tharthar, Dukan, Marshes, Nile, Danube, etc.) and **Show Forests & Nature** (forest-green pills: Mosul Forest, Zawita, Barzan Reserve, Gali Ali Beg, Bekhal, Wadi Rum, Black Forest, Amazon, etc.) under **HORIZON CITIES & PEAKS** and in the Quick Dock **Layers** panel, with 30-language localization.
-          - **6 New Interactive Visual Quick Dock Tools**:
-            - **Radar Scope Pro**: Fullscreen zoomable polar radar (\`25–1500 km\`) with Head-Up / North-Up toggle, camera FOV cone, and 1-tap dot tracking.
-            - **Pro Coordinates Hub**: Live readout of all 5 coordinate systems (**DD / DMS / UTM / MGRS / Plus Code**) with 1-tap copy + universal coordinate parser to convert and track any pasted DD, UTM, or Plus Code.
-            - **Live Targets Board**: Multi-target dashboard sorted nearest-first with live rotating compass arrows for every tracked city, waypoint, route stop, parked car, and Qibla.
-            - **Bezel Compass Pro**: Precision 2D nautical/surveyor dial with a finger-rotatable outer azimuth ring, course deviation \`Δ\`, and NATO Mils.
-            - **Elevation & Speed Live Graph**: Dual live telemetry charts tracking altitude, ascent/descent gain/loss, and speed history.
-            - **Peaks Skyline**: Mountain silhouette relief chart comparing nearby summits by real altitude (\`m\`), distance, and true 3D elevation angle.
-          - **Full Persistence & Backup**: New nature toggles and Quick Dock tools are saved automatically and included in Full JSON Backup & Restore, with \`v1.9.0\` auto-synced across Settings & About.
+          ### Highlights in v1.9.1
+          - **Smart Profiles \`Off\` Mode**: Added a dedicated **Off** option to **Smart Profiles** (both in the Quick Dock floating panel and at the top of Settings) to deactivate any active preset (\`City / Drive\`, \`Hiking\`, \`Astronomy\`, \`Surveyor Pro\`) and restore standard default compass visuals while preserving all waypoints, tracked cities, routes, parked car, languages, and barometer QNH.
+          - **30-Language Localization**: Added localized \`Off\` labels across all 30 supported app languages, with \`v1.9.1\` auto-synced across Settings header & About.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

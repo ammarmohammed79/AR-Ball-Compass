@@ -398,6 +398,15 @@ object AppLocalization {
             "pl" to "Gotowe", "uk" to "Готово", "el" to "Τέλος", "sv" to "Klar",
             "ro" to "Gata", "cs" to "Hotovo", "sw" to "Imekamilika"
         ),
+        "Off" to mapOf(
+            "ckb" to "کوژاوە", "tr" to "Kapalı", "fa" to "خاموش", "fr" to "Désactivé",
+            "es" to "Desactivado", "de" to "Aus", "it" to "Disattivato", "pt" to "Desligado",
+            "ru" to "Выкл", "zh" to "关闭", "zh-TW" to "關閉", "ja" to "オフ", "ko" to "끄기",
+            "hi" to "बंद", "ur" to "بند", "bn" to "বন্ধ", "id" to "Mati",
+            "ms" to "Mati", "vi" to "Tắt", "th" to "ปิด", "nl" to "Uit",
+            "pl" to "Wył.", "uk" to "Вимк", "el" to "Ανενεργό", "sv" to "Av",
+            "ro" to "Oprit", "cs" to "Vypnuto", "sw" to "Zima"
+        ),
         "Clear" to mapOf(
             "ckb" to "سڕینەوە", "tr" to "Temizle", "fa" to "پاک کردن", "fr" to "Effacer",
             "es" to "Limpiar", "de" to "Löschen", "it" to "Pulisci", "pt" to "Limpar",

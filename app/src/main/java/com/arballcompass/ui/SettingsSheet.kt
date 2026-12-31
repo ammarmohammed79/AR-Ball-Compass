@@ -290,28 +290,40 @@ fun SettingsSheet(
                 }
             }
 
-            // #8 One-Tap Smart Profiles Strip
+            // #8 One-Tap Smart Profiles Strip (Off + 4 Presets)
             SettingsSectionHeader(AppStrings.pick(appLang, "Smart Profiles", "الأوضاع الذكية الجاهزة"), inkSub)
+            val profileItems: List<com.arballcompass.model.CompassProfile?> =
+                listOf(null) + com.arballcompass.model.CompassProfile.entries
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                com.arballcompass.model.CompassProfile.entries.forEach { profile ->
+                profileItems.forEach { profile ->
                     val sel = settings.activeProfile == profile
+                    val label = if (profile == null) {
+                        AppStrings.pick(appLang, "Off", "إيقاف")
+                    } else {
+                        AppStrings.pick(appLang, profile.displayName.substringBefore(" /"), profile.arabicName.substringBefore(" "))
+                    }
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(if (profile == null) 0.78f else 1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
                             .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(10.dp))
                             .clickable {
-                                onSettingsChanged(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
+                                val next = if (profile == null) {
+                                    com.arballcompass.geo.V180ProMath.clearProfile(settings)
+                                } else {
+                                    com.arballcompass.geo.V180ProMath.applyProfile(settings, profile)
+                                }
+                                onSettingsChanged(next)
                             }
                             .padding(horizontal = 4.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = AppStrings.pick(appLang, profile.displayName, profile.arabicName),
+                            text = label,
                             color = if (sel) ink else inkSub,
                             fontSize = 10.sp,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,

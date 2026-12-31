@@ -331,4 +331,38 @@ object V180ProMath {
             )
         }
     }
+
+    /**
+     * Turns Smart Profiles OFF (`activeProfile = null`) and restores clean standard defaults
+     * while preserving all user data (waypoints, tracked cities, routes, parked car, languages, QNH, dock).
+     */
+    fun clearProfile(current: CompassSettings): CompassSettings {
+        val defaults = CompassSettings()
+        return current.copy(
+            activeProfile = null,
+            uiVisualMode = defaults.uiVisualMode,
+            highContrastMode = defaults.highContrastMode,
+            sphereLayout = defaults.sphereLayout,
+            sphereTheme = defaults.sphereTheme,
+            coordinateFormat = defaults.coordinateFormat,
+            showAviationTape = defaults.showAviationTape,
+            reticleStyle = defaults.reticleStyle,
+            showHorizonCities = defaults.showHorizonCities,
+            showMountainPeaks = defaults.showMountainPeaks,
+            showLandmarks = defaults.showLandmarks,
+            showAirports = defaults.showAirports,
+            showRiversAndLakes = defaults.showRiversAndLakes,
+            showForestsAndNature = defaults.showForestsAndNature,
+            truePeakElevation = defaults.truePeakElevation,
+            horizonRangeKm = defaults.horizonRangeKm,
+            showSpeedAndEta = defaults.showSpeedAndEta,
+            showSunMoonPath = defaults.showSunMoonPath,
+            pathThickness = defaults.pathThickness,
+            showStarsOverlay = defaults.showStarsOverlay,
+            showClinometer = defaults.showClinometer,
+            showMiniRadar = defaults.showMiniRadar,
+            showOffScreenArrows = defaults.showOffScreenArrows,
+            gridOpacity = defaults.gridOpacity
+        )
+    }
 }

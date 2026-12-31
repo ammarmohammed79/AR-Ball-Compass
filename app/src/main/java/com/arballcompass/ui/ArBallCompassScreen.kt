@@ -1658,8 +1658,13 @@ fun ArBallCompassScreen(
                     },
                     onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
                     onSelectProfile = { profile ->
-                        updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
-                        statusMessage = AppStrings.pick(settings.appLanguage, profile.displayName, profile.arabicName)
+                        if (profile == null) {
+                            updateSettings(com.arballcompass.geo.V180ProMath.clearProfile(settings))
+                            statusMessage = AppStrings.pick(settings.appLanguage, "Smart Profiles: Off", "الأوضاع الذكية: إيقاف")
+                        } else {
+                            updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
+                            statusMessage = AppStrings.pick(settings.appLanguage, profile.displayName, profile.arabicName)
+                        }
                         showProfilesPanel = false
                     },
                     onUpdateBaroQnh = { qnh ->

@@ -145,7 +145,7 @@ data class QuickDockV160Controller(
     val onOpenElevSpeedGraph: () -> Unit = {},
     val onOpenPeaksSkyline: () -> Unit = {},
     val onStadiaSpanChanged: (Float) -> Unit = {},
-    val onSelectProfile: (com.arballcompass.model.CompassProfile) -> Unit = {},
+    val onSelectProfile: (com.arballcompass.model.CompassProfile?) -> Unit = {},
     val onUpdateBaroQnh: (Float) -> Unit = {},
     val onSyncBaroQnhToGps: () -> Unit = {},
     val onToggleMoreSheet: (Boolean) -> Unit = {},

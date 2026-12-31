@@ -207,7 +207,7 @@ fun SmartProfilesPanel(
     activeProfile: CompassProfile?,
     appLang: AppLanguage,
     nightRed: Boolean,
-    onSelectProfile: (CompassProfile) -> Unit,
+    onSelectProfile: (CompassProfile?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -243,6 +243,37 @@ fun SmartProfilesPanel(
             }
             IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = muted, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        // Off (Standard / Manual Mode) option
+        val isOff = activeProfile == null
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isOff) accent.copy(alpha = 0.14f) else softBg)
+                .border(if (isOff) 1.5.dp else 1.dp, if (isOff) accent else border, RoundedCornerShape(12.dp))
+                .clickable { onSelectProfile(null) }
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = AppStrings.pick(appLang, "Off", "إيقاف (Off)"),
+                    color = ink,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = AppStrings.pick(appLang, "Standard default compass & manual settings", "الوضع الافتراضي العادي وإعداداتك اليدوية"),
+                    color = muted,
+                    fontSize = 10.sp
+                )
+            }
+            if (isOff) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             }
         }
 

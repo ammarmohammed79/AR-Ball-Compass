@@ -179,6 +179,16 @@ class V180FeaturesTest {
         assertTrue(surv.showAviationTape)
         assertEquals(SphereLayout.TACTICAL_RADAR, surv.sphereLayout)
         assertEquals(1018.5f, surv.baroSeaLevelQnhHpa, 0.01f)
+
+        val cleared = V180ProMath.clearProfile(astro)
+        assertEquals(null, cleared.activeProfile)
+        assertEquals(UiVisualMode.LIGHT_WHITE, cleared.uiVisualMode)
+        assertEquals(SphereLayout.CLASSIC_WIREFRAME, cleared.sphereLayout)
+        assertTrue(cleared.showHorizonCities)
+        assertEquals(listOf(wp), cleared.customWaypoints)
+        assertEquals(AppLanguage.KURDISH, cleared.appLanguage)
+        assertEquals(CityNameLanguage.JAPANESE, cleared.cityNameLanguage)
+        assertEquals(1018.5f, cleared.baroSeaLevelQnhHpa, 0.01f)
     }
 
     @Test
