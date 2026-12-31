@@ -84,6 +84,8 @@ object CompassBackupSerializer {
         fieldBool(sb, "showMountainPeaks", settings.showMountainPeaks, true)
         fieldBool(sb, "showLandmarks", settings.showLandmarks, true)
         fieldBool(sb, "showAirports", settings.showAirports, true)
+        fieldBool(sb, "showRiversAndLakes", settings.showRiversAndLakes, true)
+        fieldBool(sb, "showForestsAndNature", settings.showForestsAndNature, true)
         fieldBool(sb, "truePeakElevation", settings.truePeakElevation, true)
         fieldFloat(sb, "horizonRangeKm", settings.horizonRangeKm, true)
         fieldBool(sb, "qiblaModeEnabled", settings.qiblaModeEnabled, true)
@@ -239,6 +241,8 @@ object CompassBackupSerializer {
             showMountainPeaks = bool("showMountainPeaks", fallback.showMountainPeaks),
             showLandmarks = bool("showLandmarks", fallback.showLandmarks),
             showAirports = bool("showAirports", fallback.showAirports),
+            showRiversAndLakes = bool("showRiversAndLakes", fallback.showRiversAndLakes),
+            showForestsAndNature = bool("showForestsAndNature", fallback.showForestsAndNature),
             truePeakElevation = bool("truePeakElevation", fallback.truePeakElevation),
             horizonRangeKm = num("horizonRangeKm", fallback.horizonRangeKm.toDouble()).toFloat().coerceIn(50f, 20000f),
             trackedCities = trackedCities,

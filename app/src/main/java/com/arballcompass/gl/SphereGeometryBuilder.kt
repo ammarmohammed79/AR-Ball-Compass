@@ -222,6 +222,54 @@ object SphereGeometryBuilder {
                     addMeridianArc(minorMeridians, azimuthDeg = az.toFloat(), radius = radius, elMin = -12f, elMax = 12f, stepDeg = 3f)
                 }
             }
+
+            SphereLayout.GYRO_GIMBAL -> {
+                // L8: Precision 3-Axis Gyroscope Gimbal Rings (Horizontal Azimuth + N-S Meridian + E-W Prime Vertical + Zenith/Nadir cross-arches)
+                for (az in 0 until 360 step 5) {
+                    val halfSpanDeg = when {
+                        az % 30 == 0 -> 3.4f
+                        az % 15 == 0 -> 2.1f
+                        else -> 1.0f
+                    }
+                    addSegment(
+                        ticks,
+                        OrientationMath.sphericalEnuToCartesian(az.toFloat(), -halfSpanDeg, radius),
+                        OrientationMath.sphericalEnuToCartesian(az.toFloat(), halfSpanDeg, radius)
+                    )
+                }
+                // Subtle outer gimbal bezel rails ±2.2°
+                addLatitudeCircle(minorMeridians, elevationDeg = 2.2f, radius = radius, segments = 120)
+                addLatitudeCircle(minorMeridians, elevationDeg = -2.2f, radius = radius, segments = 120)
+                // Full N-S Meridian gimbal ring (North highlighted, South cardinal)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -88f, elMax = 88f, stepDeg = 2.5f)
+                addNorthChevron(northMeridian, radius)
+                addMeridianArc(cardinalMeridians, azimuthDeg = 180f, radius = radius, elMin = -88f, elMax = 88f, stepDeg = 2.5f)
+                // Full E-W Prime Vertical gimbal ring
+                addMeridianArc(cardinalMeridians, azimuthDeg = 90f, radius = radius, elMin = -88f, elMax = 88f, stepDeg = 2.5f)
+                addMeridianArc(cardinalMeridians, azimuthDeg = 270f, radius = radius, elMin = -88f, elMax = 88f, stepDeg = 2.5f)
+                // Accent precision gimbal ticks along N-S and E-W rings every 15°
+                for (az in listOf(0f, 90f, 180f, 270f)) {
+                    for (el in listOf(-60f, -45f, -30f, -15f, 15f, 30f, 45f, 60f)) {
+                        val cosEl = cos(Math.toRadians(el.toDouble())).toFloat().coerceAtLeast(0.25f)
+                        val span = 2.0f / cosEl
+                        addSegment(
+                            accentRings,
+                            OrientationMath.sphericalEnuToCartesian(az - span, el, radius),
+                            OrientationMath.sphericalEnuToCartesian(az + span, el, radius)
+                        )
+                    }
+                }
+                addPolarCaps(polarCaps, radius)
+            }
+
+            SphereLayout.HEX_HONEYCOMB -> {
+                // L9: Futuristic Hexagonal + Pentagonal Honeycomb Sphere (Goldberg dual of frequency-2 icosphere)
+                addHexHoneycombDome(minorMeridians, radius)
+                addStandardHorizonTicks(ticks, radius)
+                addMeridianArc(northMeridian, azimuthDeg = 0f, radius = radius, elMin = -24f, elMax = 24f, stepDeg = 3f)
+                addNorthChevron(northMeridian, radius)
+                addPolarCaps(polarCaps, radius)
+            }
         }
 
         return GeometryBuffers(
@@ -374,6 +422,80 @@ object SphereGeometryBuilder {
                 val key = (lo shl 32) or hi
                 if (seenEdges.add(key)) {
                     addSegment(out, verts[u], verts[v])
+                }
+            }
+        }
+    }
+
+    /**
+     * L9: Builds a Goldberg polyhedron Hexagonal + Pentagonal Honeycomb dome
+     * by computing the dual graph of a frequency-2 subdivided icosphere
+     * (80 face centroids projected onto the sphere, connected across every shared triangle edge = 120 hex/pent edges).
+     */
+    private fun addHexHoneycombDome(out: MutableList<Float>, radius: Float) {
+        val t = ((1.0 + sqrt(5.0)) / 2.0).toFloat()
+        fun norm(x: Float, y: Float, z: Float): FloatArray {
+            val len = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-6f)
+            return floatArrayOf(x / len * radius, y / len * radius, z / len * radius)
+        }
+
+        val verts = mutableListOf(
+            norm(-1f, t, 0f), norm(1f, t, 0f), norm(-1f, -t, 0f), norm(1f, -t, 0f),
+            norm(0f, -1f, t), norm(0f, 1f, t), norm(0f, -1f, -t), norm(0f, 1f, -t),
+            norm(t, 0f, -1f), norm(t, 0f, 1f), norm(-t, 0f, -1f), norm(-t, 0f, 1f)
+        )
+        val baseFaces = arrayOf(
+            intArrayOf(0, 11, 5), intArrayOf(0, 5, 1), intArrayOf(0, 1, 7), intArrayOf(0, 7, 10), intArrayOf(0, 10, 11),
+            intArrayOf(1, 5, 9), intArrayOf(5, 11, 4), intArrayOf(11, 10, 2), intArrayOf(10, 7, 6), intArrayOf(7, 1, 8),
+            intArrayOf(3, 9, 4), intArrayOf(3, 4, 2), intArrayOf(3, 2, 6), intArrayOf(3, 6, 8), intArrayOf(3, 8, 9),
+            intArrayOf(4, 9, 5), intArrayOf(2, 4, 11), intArrayOf(6, 2, 10), intArrayOf(8, 6, 7), intArrayOf(9, 8, 1)
+        )
+
+        val midCache = HashMap<Long, Int>()
+        fun midpoint(i: Int, j: Int): Int {
+            val lo = minOf(i, j).toLong()
+            val hi = maxOf(i, j).toLong()
+            val key = (lo shl 32) or hi
+            midCache[key]?.let { return it }
+            val a = verts[i]
+            val b = verts[j]
+            val idx = verts.size
+            verts.add(norm((a[0] + b[0]) * 0.5f, (a[1] + b[1]) * 0.5f, (a[2] + b[2]) * 0.5f))
+            midCache[key] = idx
+            return idx
+        }
+
+        val subFaces = ArrayList<IntArray>(80)
+        for (f in baseFaces) {
+            val a = f[0]; val b = f[1]; val c = f[2]
+            val ab = midpoint(a, b)
+            val bc = midpoint(b, c)
+            val ca = midpoint(c, a)
+            subFaces.add(intArrayOf(a, ab, ca))
+            subFaces.add(intArrayOf(b, bc, ab))
+            subFaces.add(intArrayOf(c, ca, bc))
+            subFaces.add(intArrayOf(ab, bc, ca))
+        }
+
+        // Compute normalized centroid for each of the 80 triangular faces
+        val centroids = Array(subFaces.size) { idx ->
+            val f = subFaces[idx]
+            val v0 = verts[f[0]]; val v1 = verts[f[1]]; val v2 = verts[f[2]]
+            norm(v0[0] + v1[0] + v2[0], v0[1] + v1[1] + v2[1], v0[2] + v1[2] + v2[2])
+        }
+
+        // Connect centroids of every pair of triangles sharing an edge -> pure Hexagons + 12 Pentagons
+        val edgeToFace = HashMap<Long, Int>(160)
+        for (faceIdx in subFaces.indices) {
+            val f = subFaces[faceIdx]
+            val pairs = arrayOf(f[0] to f[1], f[1] to f[2], f[2] to f[0])
+            for ((u, v) in pairs) {
+                val lo = minOf(u, v).toLong()
+                val hi = maxOf(u, v).toLong()
+                val key = (lo shl 32) or hi
+                val otherFace = edgeToFace.putIfAbsent(key, faceIdx)
+                if (otherFace != null) {
+                    addSegment(out, centroids[otherFace], centroids[faceIdx])
                 }
             }
         }

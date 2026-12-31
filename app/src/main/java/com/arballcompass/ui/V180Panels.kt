@@ -902,6 +902,8 @@ fun HorizonPanoramaDialog(
                             MarkerKind.HORIZON_PEAK -> Color(0xFFF59E0B)
                             MarkerKind.HORIZON_LANDMARK -> Color(0xFFA855F7)
                             MarkerKind.HORIZON_AIRPORT -> Color(0xFF06B6D4)
+                            MarkerKind.HORIZON_WATER -> Color(0xFF22D3EE)
+                            MarkerKind.HORIZON_NATURE -> Color(0xFF4ADE80)
                             else -> Color(0xFF38BDF8)
                         }
                         drawLine(dotColor.copy(alpha = 0.45f), Offset(x, horizonY), Offset(x, y), strokeWidth = 1.dp.toPx())

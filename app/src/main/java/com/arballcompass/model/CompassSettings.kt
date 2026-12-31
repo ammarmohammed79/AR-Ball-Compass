@@ -142,7 +142,14 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     BAROMETER("Barometer", "الضغط الجوي"),
     PANORAMA_360("360° Strip", "شريط 360°"),
     STADIA_RANGE("Rangefinder", "قياس المسافة"),
-    PROFILES("Profiles", "الأوضاع");
+    PROFILES("Profiles", "الأوضاع"),
+    // v1.9.0 Visual Dock Tools Expansion
+    RADAR_SCOPE("Radar Scope", "رادار موسّع"),
+    COORDS_HUB("Coords Hub", "محوّل الإحداثيات"),
+    TARGETS_BOARD("Targets", "لوحة الأهداف"),
+    BEZEL_COMPASS("Bezel Dial", "بوصلة الملاح"),
+    ELEV_SPEED_GRAPH("Live Graph", "مخطط الارتفاع"),
+    PEAKS_SKYLINE("Peaks Graph", "مخطط القمم");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
@@ -151,7 +158,8 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
             HIGH_CONTRAST,
             QUICK_SEARCH,
             MAP_PICKER,
-            PANORAMA_360
+            PANORAMA_360,
+            RADAR_SCOPE
         )
     }
 }
@@ -167,7 +175,9 @@ enum class SphereLayout(
     AVIATION_LADDER("Aviation HUD", "سلّم الطيران", "Aviation"),
     DOTTED_MATRIX("Dotted Matrix", "نقاط ضوئية", "Matrix"),
     CELESTIAL_ASTROLABE("Astrolabe", "الإسطرلاب", "Astrolabe"),
-    TACTICAL_RADAR("Tactical Cage", "رادار ميداني", "Radar")
+    TACTICAL_RADAR("Tactical Cage", "رادار ميداني", "Radar"),
+    GYRO_GIMBAL("Gyro Gimbal", "جيروسكوب", "Gyro"),
+    HEX_HONEYCOMB("Hex Honeycomb", "قبة سداسية", "Hex Dome")
 }
 
 enum class SphereTheme(
@@ -290,6 +300,8 @@ data class CompassSettings(
     val showMountainPeaks: Boolean = true,
     val showLandmarks: Boolean = true,
     val showAirports: Boolean = true,
+    val showRiversAndLakes: Boolean = true,
+    val showForestsAndNature: Boolean = true,
     val truePeakElevation: Boolean = true,
     val horizonRangeKm: Float = 600f,
     val trackedCities: List<CityLocation> = emptyList(),

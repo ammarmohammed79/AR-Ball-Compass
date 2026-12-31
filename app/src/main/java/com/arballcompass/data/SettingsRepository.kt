@@ -112,6 +112,8 @@ class SettingsRepository(context: Context) {
             showMountainPeaks = prefs.getBoolean(KEY_SHOW_PEAKS, true),
             showLandmarks = prefs.getBoolean(KEY_SHOW_LANDMARKS, true),
             showAirports = prefs.getBoolean(KEY_SHOW_AIRPORTS, true),
+            showRiversAndLakes = prefs.getBoolean(KEY_SHOW_RIVERS_LAKES, true),
+            showForestsAndNature = prefs.getBoolean(KEY_SHOW_FORESTS_NATURE, true),
             truePeakElevation = prefs.getBoolean(KEY_TRUE_PEAK_ELEV, true),
             horizonRangeKm = prefs.getFloat(KEY_HORIZON_RANGE_KM, 600f).coerceIn(50f, 20000f),
             trackedCities = deserializeCities(prefs.getString(KEY_TRACKED_CITIES, "[]")),
@@ -175,6 +177,8 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW_PEAKS, settings.showMountainPeaks)
             .putBoolean(KEY_SHOW_LANDMARKS, settings.showLandmarks)
             .putBoolean(KEY_SHOW_AIRPORTS, settings.showAirports)
+            .putBoolean(KEY_SHOW_RIVERS_LAKES, settings.showRiversAndLakes)
+            .putBoolean(KEY_SHOW_FORESTS_NATURE, settings.showForestsAndNature)
             .putBoolean(KEY_TRUE_PEAK_ELEV, settings.truePeakElevation)
             .putFloat(KEY_HORIZON_RANGE_KM, settings.horizonRangeKm)
             .putString(KEY_TRACKED_CITIES, serializeCities(settings.trackedCities))
@@ -242,11 +246,19 @@ class SettingsRepository(context: Context) {
         if (storedVersion < 5) {
             parsed.add(QuickTool.BALL_STYLE)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 6) {
             parsed.add(QuickTool.BAROMETER)
             parsed.add(QuickTool.PANORAMA_360)
             parsed.add(QuickTool.STADIA_RANGE)
             parsed.add(QuickTool.PROFILES)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.RADAR_SCOPE)
+            parsed.add(QuickTool.COORDS_HUB)
+            parsed.add(QuickTool.TARGETS_BOARD)
+            parsed.add(QuickTool.BEZEL_COMPASS)
+            parsed.add(QuickTool.ELEV_SPEED_GRAPH)
+            parsed.add(QuickTool.PEAKS_SKYLINE)
         }
         return parsed
     }
@@ -260,9 +272,12 @@ class SettingsRepository(context: Context) {
         if (storedVersion < 5) {
             parsed.add(QuickTool.BALL_STYLE)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 6) {
             parsed.add(QuickTool.PROFILES)
             parsed.add(QuickTool.PANORAMA_360)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.RADAR_SCOPE)
         }
         return if (parsed.isEmpty()) QuickTool.defaultPinned else parsed
     }
@@ -442,7 +457,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 6
+        const val CURRENT_QUICK_TOOLS_VERSION = 7
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -480,6 +495,8 @@ class SettingsRepository(context: Context) {
         const val KEY_SHOW_PEAKS = "show_mountain_peaks"
         const val KEY_SHOW_LANDMARKS = "show_landmarks"
         const val KEY_SHOW_AIRPORTS = "show_airports"
+        const val KEY_SHOW_RIVERS_LAKES = "show_rivers_and_lakes"
+        const val KEY_SHOW_FORESTS_NATURE = "show_forests_and_nature"
         const val KEY_TRUE_PEAK_ELEV = "true_peak_elevation"
         const val KEY_HORIZON_RANGE_KM = "horizon_range_km"
         const val KEY_TRACKED_CITIES = "tracked_cities"

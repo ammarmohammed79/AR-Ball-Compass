@@ -176,6 +176,10 @@ object GeoMath {
         landmarks: List<CityLocation> = emptyList(),
         showAirports: Boolean = false,
         airports: List<CityLocation> = emptyList(),
+        showRiversAndLakes: Boolean = false,
+        riversAndLakes: List<CityLocation> = emptyList(),
+        showForestsAndNature: Boolean = false,
+        forestsAndNature: List<CityLocation> = emptyList(),
         observerAltitudeMeters: Double = 0.0,
         truePeakElevation: Boolean = true,
         backtrackStart: BacktrackPoint? = null,
@@ -357,6 +361,38 @@ object GeoMath {
                 .forEach { horizonCandidates.add(it) }
         }
 
+        if (showRiversAndLakes && riversAndLakes.isNotEmpty()) {
+            riversAndLakes.asSequence()
+                .filter { it.name.lowercase(Locale.US) !in trackedKeys }
+                .map { water ->
+                    ResolvedCityMarker(
+                        city = water,
+                        trueBearingDeg = initialBearingDeg(userLat, userLon, water.latitude, water.longitude),
+                        distanceKm = distanceKm(userLat, userLon, water.latitude, water.longitude),
+                        isTrackedTarget = false,
+                        kind = MarkerKind.HORIZON_WATER
+                    )
+                }
+                .filter { it.distanceKm in 0.5..horizonRangeKm }
+                .forEach { horizonCandidates.add(it) }
+        }
+
+        if (showForestsAndNature && forestsAndNature.isNotEmpty()) {
+            forestsAndNature.asSequence()
+                .filter { it.name.lowercase(Locale.US) !in trackedKeys }
+                .map { nat ->
+                    ResolvedCityMarker(
+                        city = nat,
+                        trueBearingDeg = initialBearingDeg(userLat, userLon, nat.latitude, nat.longitude),
+                        distanceKm = distanceKm(userLat, userLon, nat.latitude, nat.longitude),
+                        isTrackedTarget = false,
+                        kind = MarkerKind.HORIZON_NATURE
+                    )
+                }
+                .filter { it.distanceKm in 0.5..horizonRangeKm }
+                .forEach { horizonCandidates.add(it) }
+        }
+
         val topPeaks = horizonCandidates
             .filter { it.kind == MarkerKind.HORIZON_PEAK }
             .sortedBy { it.distanceKm }
@@ -369,11 +405,19 @@ object GeoMath {
             .filter { it.kind == MarkerKind.HORIZON_AIRPORT }
             .sortedBy { it.distanceKm }
             .take(3)
-        val featuredKeys = (topPeaks + topLandmarks + topAirports).map { it.city.name }.toSet()
+        val topWater = horizonCandidates
+            .filter { it.kind == MarkerKind.HORIZON_WATER }
+            .sortedBy { it.distanceKm }
+            .take(4)
+        val topNature = horizonCandidates
+            .filter { it.kind == MarkerKind.HORIZON_NATURE }
+            .sortedBy { it.distanceKm }
+            .take(4)
+        val featuredKeys = (topPeaks + topLandmarks + topAirports + topWater + topNature).map { it.city.name }.toSet()
         val remainingHorizon = horizonCandidates
             .filterNot { it.city.name in featuredKeys }
             .sortedBy { it.distanceKm }
-        val horizonSorted = (topPeaks + topLandmarks + topAirports + remainingHorizon).take(maxHorizonCities)
+        val horizonSorted = (topPeaks + topLandmarks + topAirports + topWater + topNature + remainingHorizon).take(maxHorizonCities)
 
         val result = mutableListOf<ResolvedCityMarker>()
         val placed = mutableListOf<PlacedPillBox>()

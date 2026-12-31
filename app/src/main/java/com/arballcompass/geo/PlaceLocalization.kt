@@ -534,6 +534,33 @@ object PlaceLocalization {
         "sv" to "Flygplats", "ro" to "Aeroport", "cs" to "Letiště", "sw" to "Uwanja wa Ndege"
     )
 
+    private val riverWord: Map<String, String> = mapOf(
+        "ar" to "نهر", "ckb" to "ڕووباری", "tr" to "Nehri", "fa" to "رود", "fr" to "Fleuve",
+        "es" to "Río", "de" to "Fluss", "it" to "Fiume", "pt" to "Rio", "ru" to "Река",
+        "zh" to "河", "zh-TW" to "河", "ja" to "川", "ko" to "강", "hi" to "नदी",
+        "ur" to "دریا", "bn" to "নদী", "id" to "Sungai", "ms" to "Sungai", "vi" to "Sông",
+        "th" to "แม่น้ำ", "nl" to "Rivier", "pl" to "Rzeka", "uk" to "Річка", "el" to "Ποταμός",
+        "sv" to "Flod", "ro" to "Râul", "cs" to "Řeka", "sw" to "Mto"
+    )
+
+    private val lakeWord: Map<String, String> = mapOf(
+        "ar" to "بحيرة", "ckb" to "دەریاچەی", "tr" to "Gölü", "fa" to "دریاچه", "fr" to "Lac",
+        "es" to "Lago", "de" to "See", "it" to "Lago", "pt" to "Lago", "ru" to "Озеро",
+        "zh" to "湖", "zh-TW" to "湖", "ja" to "湖", "ko" to "호수", "hi" to "झील",
+        "ur" to "جھیل", "bn" to "হ্রদ", "id" to "Danau", "ms" to "Tasik", "vi" to "Hồ",
+        "th" to "ทะเลสาบ", "nl" to "Meer", "pl" to "Jezioro", "uk" to "Озеро", "el" to "Λίμνη",
+        "sv" to "Sjö", "ro" to "Lacul", "cs" to "Jezero", "sw" to "Ziwa"
+    )
+
+    private val forestWord: Map<String, String> = mapOf(
+        "ar" to "غابة", "ckb" to "دارستانی", "tr" to "Ormanı", "fa" to "جنگل", "fr" to "Forêt",
+        "es" to "Bosque", "de" to "Wald", "it" to "Foresta", "pt" to "Floresta", "ru" to "Лес",
+        "zh" to "森林", "zh-TW" to "森林", "ja" to "森", "ko" to "숲", "hi" to "जंगल",
+        "ur" to "جنگل", "bn" to "বন", "id" to "Hutan", "ms" to "Hutan", "vi" to "Rừng",
+        "th" to "ป่า", "nl" to "Bos", "pl" to "Las", "uk" to "Ліс", "el" to "Δάσος",
+        "sv" to "Skog", "ro" to "Pădurea", "cs" to "Les", "sw" to "Msitu"
+    )
+
     fun localizeSpecialLabel(key: String, language: CityNameLanguage): String {
         if (language == CityNameLanguage.ENGLISH) return key
         return specialLabels[key]?.get(language.isoCode) ?: key
@@ -551,7 +578,8 @@ object PlaceLocalization {
      * Resolves a place name into any of the 30 [CityNameLanguage]s:
      * 1. Exact curated exonym match in [placeExonyms]
      * 2. Arabic/Kurdish/Persian/Urdu script fallback to curated [arabicName] if available
-     * 3. Smart prefix/suffix localization for peaks (`Mt. X`) and airports (`X Intl (CODE)`)
+     * 3. Smart prefix/suffix localization for peaks (`Mt. X`), airports (`X Intl (CODE)`),
+     *    rivers (`X River`), lakes (`Lake X`), and forests (`X Forest`)
      * 4. Clean English fallback for universal readability.
      */
     fun localizePlace(
@@ -571,6 +599,15 @@ object PlaceLocalization {
             return arabicName
         }
 
+        val isSuffixLang = language in setOf(
+            CityNameLanguage.CHINESE_SIMPLIFIED,
+            CityNameLanguage.CHINESE_TRADITIONAL,
+            CityNameLanguage.JAPANESE,
+            CityNameLanguage.KOREAN,
+            CityNameLanguage.TURKISH,
+            CityNameLanguage.HINDI
+        )
+
         // 3. Smart localization for airport names like "Baghdad Intl (BGW)"
         val airportMatch = Regex("^(.+?)\\s+(?:Intl|Airport)\\s+\\(([A-Z]{3})\\)$").find(englishName)
         if (airportMatch != null) {
@@ -579,15 +616,7 @@ object PlaceLocalization {
             val localizedCity = placeExonyms[baseCity]?.get(language.isoCode) ?: baseCity
             val ap = airportWord[language.isoCode]
             if (ap != null) {
-                return when (language) {
-                    CityNameLanguage.CHINESE_SIMPLIFIED,
-                    CityNameLanguage.CHINESE_TRADITIONAL,
-                    CityNameLanguage.JAPANESE,
-                    CityNameLanguage.KOREAN,
-                    CityNameLanguage.TURKISH,
-                    CityNameLanguage.HINDI -> "$localizedCity $ap ($iata)"
-                    else -> "$ap $localizedCity ($iata)"
-                }
+                return if (isSuffixLang) "$localizedCity $ap ($iata)" else "$ap $localizedCity ($iata)"
             }
         }
 
@@ -596,14 +625,27 @@ object PlaceLocalization {
             val peakBase = englishName.removePrefix("Mt. ").trim()
             val prefix = mtPrefix[language.isoCode]
             if (prefix != null) {
-                return when (language) {
-                    CityNameLanguage.CHINESE_SIMPLIFIED,
-                    CityNameLanguage.CHINESE_TRADITIONAL,
-                    CityNameLanguage.JAPANESE,
-                    CityNameLanguage.KOREAN,
-                    CityNameLanguage.TURKISH -> "$peakBase $prefix"
-                    else -> "$prefix $peakBase"
-                }
+                return if (isSuffixLang) "$peakBase $prefix" else "$prefix $peakBase"
+            }
+        }
+
+        // 5. Smart localization for Rivers, Lakes & Forests across all 30 languages
+        if (englishName.endsWith(" River")) {
+            val base = englishName.removeSuffix(" River").trim()
+            riverWord[language.isoCode]?.let { w ->
+                return if (isSuffixLang) "$base $w" else "$w $base"
+            }
+        }
+        if (englishName.startsWith("Lake ")) {
+            val base = englishName.removePrefix("Lake ").trim()
+            lakeWord[language.isoCode]?.let { w ->
+                return if (isSuffixLang) "$base $w" else "$w $base"
+            }
+        }
+        if (englishName.endsWith(" Forest")) {
+            val base = englishName.removeSuffix(" Forest").trim()
+            forestWord[language.isoCode]?.let { w ->
+                return if (isSuffixLang) "$base $w" else "$w $base"
             }
         }
 

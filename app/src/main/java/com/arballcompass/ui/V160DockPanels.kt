@@ -138,6 +138,12 @@ data class QuickDockV160Controller(
     val onToggleStadiaPanel: () -> Unit = {},
     val onToggleProfilesPanel: () -> Unit = {},
     val onOpenPanorama360: () -> Unit = {},
+    val onOpenRadarScope: () -> Unit = {},
+    val onOpenCoordsHub: () -> Unit = {},
+    val onOpenTargetsBoard: () -> Unit = {},
+    val onOpenBezelCompass: () -> Unit = {},
+    val onOpenElevSpeedGraph: () -> Unit = {},
+    val onOpenPeaksSkyline: () -> Unit = {},
     val onStadiaSpanChanged: (Float) -> Unit = {},
     val onSelectProfile: (com.arballcompass.model.CompassProfile) -> Unit = {},
     val onUpdateBaroQnh: (Float) -> Unit = {},
@@ -405,6 +411,12 @@ fun QuickLayersPanel(
             },
             Triple(AppStrings.pick(appLang, "Airports", "المطارات"), settings.showAirports) {
                 onSettingsChanged(settings.copy(showAirports = !settings.showAirports))
+            },
+            Triple(AppStrings.pick(appLang, "Rivers/Lakes", "أنهار وبحيرات"), settings.showRiversAndLakes) {
+                onSettingsChanged(settings.copy(showRiversAndLakes = !settings.showRiversAndLakes))
+            },
+            Triple(AppStrings.pick(appLang, "Forests", "غابات وطبيعة"), settings.showForestsAndNature) {
+                onSettingsChanged(settings.copy(showForestsAndNature = !settings.showForestsAndNature))
             },
             Triple(AppStrings.pick(appLang, "Sun/Moon", "الشمس/القمر"), settings.showSunMoonPath) {
                 onSettingsChanged(settings.copy(showSunMoonPath = !settings.showSunMoonPath))

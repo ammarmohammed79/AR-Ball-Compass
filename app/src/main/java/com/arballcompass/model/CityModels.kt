@@ -5,6 +5,8 @@ enum class MarkerKind {
     HORIZON_PEAK,
     HORIZON_LANDMARK,
     HORIZON_AIRPORT,
+    HORIZON_WATER,
+    HORIZON_NATURE,
     TRACKED_CITY,
     QIBLA,
     CUSTOM_WAYPOINT,
@@ -16,7 +18,9 @@ enum class PlaceCategory {
     CITY,
     PEAK,
     LANDMARK,
-    AIRPORT
+    AIRPORT,
+    WATER,
+    NATURE
 }
 
 enum class WaypointCategory(

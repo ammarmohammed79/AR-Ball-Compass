@@ -67,7 +67,12 @@ import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.PanoramaHorizontal
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
@@ -724,6 +729,54 @@ fun CompassHudOverlay(
                     active = false,
                     activeColor = if (nightRed) NightRedInk else Color(0xFF0284C7),
                     onClick = dockV160.onOpenPanorama360
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.RADAR_SCOPE,
+                    icon = Icons.Rounded.Radar,
+                    label = AppStrings.pick(appLang, "Radar", "رادار"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0EA5E9),
+                    onClick = dockV160.onOpenRadarScope
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.COORDS_HUB,
+                    icon = Icons.Rounded.Tag,
+                    label = AppStrings.pick(appLang, "Coords", "إحداثيات"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF4F46E5),
+                    onClick = dockV160.onOpenCoordsHub
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.TARGETS_BOARD,
+                    icon = Icons.Rounded.TrackChanges,
+                    label = AppStrings.pick(appLang, "Targets", "الأهداف"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else NorthRed,
+                    onClick = dockV160.onOpenTargetsBoard
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.BEZEL_COMPASS,
+                    icon = Icons.Rounded.Explore,
+                    label = AppStrings.pick(appLang, "Bezel", "ملاحية"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                    onClick = dockV160.onOpenBezelCompass
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.ELEV_SPEED_GRAPH,
+                    icon = Icons.Rounded.ShowChart,
+                    label = AppStrings.pick(appLang, "Graph", "مخطط"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else GpsGreen,
+                    onClick = dockV160.onOpenElevSpeedGraph
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.PEAKS_SKYLINE,
+                    icon = Icons.Rounded.Landscape,
+                    label = AppStrings.pick(appLang, "Peaks", "القمم"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF0D9488),
+                    onClick = dockV160.onOpenPeaksSkyline
                 ),
                 QuickDockItemSpec(
                     tool = QuickTool.BAROMETER,

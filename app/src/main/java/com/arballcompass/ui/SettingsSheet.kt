@@ -465,7 +465,25 @@ fun SettingsSheet(
                 onCheckedChange = { onSettingsChanged(settings.copy(showAirports = it)) }
             )
 
-            if (settings.showHorizonCities || settings.showMountainPeaks || settings.showLandmarks || settings.showAirports) {
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Show Rivers & Lakes", "إظهار الأنهار والبحيرات"),
+                subtitle = AppStrings.pick(appLang, "Tigris, Euphrates, Dukan, Tharthar, Marshes, Nile & world lakes", "دجلة والفرات، الثرثار، دوكان، الأهوار، النيل وبحيرات العالم"),
+                checked = settings.showRiversAndLakes,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showRiversAndLakes = it)) }
+            )
+
+            SettingsToggleRow(
+                title = AppStrings.pick(appLang, "Show Forests & Nature", "إظهار الغابات والطبيعة والشلالات"),
+                subtitle = AppStrings.pick(appLang, "Forests, waterfalls, oases, nature reserves & national parks", "الغابات، الشلالات، الواحات، المحميات والمتنزهات الطبيعية"),
+                checked = settings.showForestsAndNature,
+                ink = ink,
+                inkSub = inkSub,
+                onCheckedChange = { onSettingsChanged(settings.copy(showForestsAndNature = it)) }
+            )
+
+            if (settings.showHorizonCities || settings.showMountainPeaks || settings.showLandmarks || settings.showAirports || settings.showRiversAndLakes || settings.showForestsAndNature) {
                 val rangeText = GeoMath.formatDistance(settings.horizonRangeKm.toDouble(), settings.distanceUnit)
                 val countSuffix = if (location.hasFix) " • $horizonCitiesInRangeCount shown" else ""
 

@@ -198,6 +198,137 @@ object ProCoordinatesMath {
         return formatForHud(latitude, longitude, format).joinToString("  ")
     }
 
+    /**
+     * Decodes a standard 8-to-11 character Google Plus Code (Open Location Code) back to
+     * cell-center WGS84 (latitude, longitude).
+     */
+    fun plusCodeToLatLon(rawCode: String): Pair<Double, Double>? {
+        val cleaned = rawCode.trim().uppercase(Locale.US)
+        val plusIdx = cleaned.indexOf('+')
+        if (plusIdx != 8 || cleaned.length < 10) return null
+        val digits = cleaned.replace("+", "")
+        if (digits.length < 10) return null
+
+        val pairResolutions = doubleArrayOf(20.0, 1.0, 0.05, 0.0025, 0.000125)
+        var lat = -90.0
+        var lon = -180.0
+        for (pair in 0 until 5) {
+            val latIdx = PLUS_CODE_ALPHABET.indexOf(digits[pair * 2])
+            val lonIdx = PLUS_CODE_ALPHABET.indexOf(digits[pair * 2 + 1])
+            if (latIdx < 0 || lonIdx < 0) return null
+            lat += latIdx * pairResolutions[pair]
+            lon += lonIdx * pairResolutions[pair]
+        }
+        // Return center of the 10-character cell
+        val halfStep = pairResolutions[4] * 0.5
+        val finalLat = (lat + halfStep).coerceIn(-90.0, 90.0)
+        val finalLon = normalizeLongitude(lon + halfStep)
+        return finalLat to finalLon
+    }
+
+    /**
+     * Inverse WGS84 Transverse Mercator: converts UTM (zone, latitude band or N/S, easting, northing)
+     * back to WGS84 (latitude, longitude) in degrees.
+     */
+    fun utmToLatLon(
+        zone: Int,
+        bandOrHemisphere: Char,
+        eastingMeters: Double,
+        northingMeters: Double
+    ): Pair<Double, Double>? {
+        if (zone !in 1..60 || eastingMeters !in 100000.0..900000.0 || northingMeters !in 0.0..10000000.0) {
+            return null
+        }
+        val b = bandOrHemisphere.uppercaseChar()
+        val isSouthern = b == 'S' && northingMeters > 5000000.0 && b !in 'N'..'X'
+        val southernHemisphere = when {
+            b in 'C'..'M' -> true
+            b in 'N'..'X' -> false
+            else -> isSouthern
+        }
+
+        val x = eastingMeters - 500000.0
+        val y = if (southernHemisphere) northingMeters - 10000000.0 else northingMeters
+
+        val e1 = (1.0 - sqrt(1.0 - WGS84_E2)) / (1.0 + sqrt(1.0 - WGS84_E2))
+        val m = y / UTM_K0
+        val e4 = WGS84_E2 * WGS84_E2
+        val e6 = e4 * WGS84_E2
+        val mu = m / (WGS84_A * (1.0 - WGS84_E2 / 4.0 - 3.0 * e4 / 64.0 - 5.0 * e6 / 256.0))
+
+        val phi1Rad = mu +
+            (3.0 * e1 / 2.0 - 27.0 * e1.pow(3) / 32.0) * sin(2.0 * mu) +
+            (21.0 * e1 * e1 / 16.0 - 55.0 * e1.pow(4) / 32.0) * sin(4.0 * mu) +
+            (151.0 * e1.pow(3) / 96.0) * sin(6.0 * mu) +
+            (1097.0 * e1.pow(4) / 512.0) * sin(8.0 * mu)
+
+        val sinP = sin(phi1Rad)
+        val cosP = cos(phi1Rad)
+        val tanP = tan(phi1Rad)
+        val n1 = WGS84_A / sqrt(1.0 - WGS84_E2 * sinP * sinP)
+        val t1 = tanP * tanP
+        val c1 = WGS84_EP2 * cosP * cosP
+        val r1 = WGS84_A * (1.0 - WGS84_E2) / (1.0 - WGS84_E2 * sinP * sinP).pow(1.5)
+        val d = x / (n1 * UTM_K0)
+
+        val latRad = phi1Rad - (n1 * tanP / r1) * (
+            d * d / 2.0 -
+                (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * WGS84_EP2) * d.pow(4) / 24.0 +
+                (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * WGS84_EP2 - 3.0 * c1 * c1) * d.pow(6) / 720.0
+            )
+        val lonOriginDeg = (zone - 1) * 6.0 - 180.0 + 3.0
+        val lonRad = (
+            d - (1.0 + 2.0 * t1 + c1) * d.pow(3) / 6.0 +
+                (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * WGS84_EP2 + 24.0 * t1 * t1) * d.pow(5) / 120.0
+            ) / cosP
+
+        val latDeg = Math.toDegrees(latRad)
+        val lonDeg = normalizeLongitude(lonOriginDeg + Math.toDegrees(lonRad))
+        if (latDeg !in -85.0..85.0) return null
+        return latDeg to lonDeg
+    }
+
+    /**
+     * Parses user-pasted coordinates in Decimal Degrees, UTM, or Google Plus Code format.
+     */
+    fun parseAnyCoordinate(rawInput: String): Pair<Double, Double>? {
+        val text = rawInput.trim()
+        if (text.isBlank()) return null
+
+        // 1. Google Plus Code (e.g. "8H568988+3C")
+        val plusMatch = Regex("[23456789CFGHJMPQRVWX]{8}\\+[23456789CFGHJMPQRVWX]{2,3}", RegexOption.IGNORE_CASE).find(text)
+        if (plusMatch != null) {
+            plusCodeToLatLon(plusMatch.value)?.let { return it }
+        }
+
+        // 2. UTM (e.g. "38S 441016E 3686464N" or "38S 441016 3686464")
+        val utmMatch = Regex("""(\d{1,2})\s*([C-Xc-x])\s+(\d{5,7}(?:\.\d+)?)\s*[Ee]?\s+(\d{5,8}(?:\.\d+)?)\s*[Nn]?""").find(text)
+        if (utmMatch != null) {
+            val z = utmMatch.groupValues[1].toIntOrNull()
+            val band = utmMatch.groupValues[2].firstOrNull()
+            val e = utmMatch.groupValues[3].toDoubleOrNull()
+            val n = utmMatch.groupValues[4].toDoubleOrNull()
+            if (z != null && band != null && e != null && n != null) {
+                utmToLatLon(z, band, e, n)?.let { return it }
+            }
+        }
+
+        // 3. Decimal Degrees with optional N/S/E/W (e.g. "33.3152, 44.3661" or "33.3152° N, 44.3661° E")
+        val ddMatch = Regex("""(-?\d{1,2}(?:\.\d+)?)\s*°?\s*([NSns])?\s*[,;\s]+\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*([EWew])?""").find(text)
+        if (ddMatch != null) {
+            var lat = ddMatch.groupValues[1].toDoubleOrNull() ?: return null
+            val latHem = ddMatch.groupValues[2].uppercase(Locale.US)
+            var lon = ddMatch.groupValues[3].toDoubleOrNull() ?: return null
+            val lonHem = ddMatch.groupValues[4].uppercase(Locale.US)
+            if (latHem == "S" && lat > 0) lat = -lat
+            if (lonHem == "W" && lon > 0) lon = -lon
+            if (lat in -90.0..90.0 && lon in -180.0..180.0) {
+                return lat to lon
+            }
+        }
+        return null
+    }
+
     private fun normalizeLongitude(lon: Double): Double {
         var x = lon
         while (x < -180.0) x += 360.0

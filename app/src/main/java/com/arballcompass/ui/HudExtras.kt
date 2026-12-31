@@ -304,6 +304,8 @@ fun MiniPolarRadar(
                     m.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
                     m.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
                     m.kind == MarkerKind.HORIZON_AIRPORT -> Color(0xFF7C3AED)
+                    m.kind == MarkerKind.HORIZON_WATER -> Color(0xFF0891B2)
+                    m.kind == MarkerKind.HORIZON_NATURE -> Color(0xFF15803D)
                     else -> Color(0xFF0284C7)
                 }
                 val dotR = if (m.isTrackedTarget) 3.3.dp.toPx() else 2.0.dp.toPx()
@@ -879,6 +881,8 @@ fun TappedMarkerInfoCard(
         marker.kind == MarkerKind.HORIZON_PEAK -> Color(0xFF0D9488)
         marker.kind == MarkerKind.HORIZON_LANDMARK -> Color(0xFFD97706)
         marker.kind == MarkerKind.HORIZON_AIRPORT -> Color(0xFF7C3AED)
+        marker.kind == MarkerKind.HORIZON_WATER -> Color(0xFF0891B2)
+        marker.kind == MarkerKind.HORIZON_NATURE -> Color(0xFF15803D)
         marker.kind == MarkerKind.CUSTOM_WAYPOINT -> Color(marker.waypointCategory?.colorHex ?: 0xFF4F46E5)
         marker.kind == MarkerKind.TRACKED_CITY -> Color(0xFFE11D48)
         else -> MaterialTheme.colorScheme.primary
@@ -890,6 +894,8 @@ fun TappedMarkerInfoCard(
         MarkerKind.HORIZON_PEAK -> AppStrings.pick(appLang, "MOUNTAIN PEAK", "قمة جبلية")
         MarkerKind.HORIZON_LANDMARK -> AppStrings.pick(appLang, "HISTORICAL LANDMARK", "معلم تاريخي")
         MarkerKind.HORIZON_AIRPORT -> AppStrings.pick(appLang, "INTERNATIONAL AIRPORT", "مطار دولي")
+        MarkerKind.HORIZON_WATER -> AppStrings.pick(appLang, "RIVER / LAKE", "نهر / بحيرة")
+        MarkerKind.HORIZON_NATURE -> AppStrings.pick(appLang, "FOREST / NATURE", "غابة / طبيعة")
         MarkerKind.CUSTOM_WAYPOINT -> AppStrings.pick(appLang, "SAVED WAYPOINT", "نقطة محفوظة")
         MarkerKind.BACKTRACK_START -> AppStrings.pick(appLang, "BACKTRACK START", "نقطة بداية المسار")
         MarkerKind.TRACKED_CITY -> AppStrings.pick(appLang, "TRACKED DESTINATION", "وجهة متتبّعة")

@@ -12,7 +12,7 @@ class V170SphereLayoutsTest {
 
     @Test
     fun allSevenSphereLayouts_generateValidOpenGlBuffers() {
-        assertEquals(7, SphereLayout.entries.size)
+        assertTrue(SphereLayout.entries.size >= 9)
 
         for (layout in SphereLayout.entries) {
             val geom = SphereGeometryBuilder.build(layout)

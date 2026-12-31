@@ -173,6 +173,13 @@ fun ArBallCompassScreen(
     var showStadiaPanel by remember { mutableStateOf(false) }
     var showProfilesPanel by remember { mutableStateOf(false) }
     var showPanorama360Dialog by remember { mutableStateOf(false) }
+    var showRadarScopeDialog by remember { mutableStateOf(false) }
+    var showCoordsHubDialog by remember { mutableStateOf(false) }
+    var showTargetsBoardDialog by remember { mutableStateOf(false) }
+    var showBezelCompassDialog by remember { mutableStateOf(false) }
+    var showElevSpeedGraphDialog by remember { mutableStateOf(false) }
+    var showPeaksSkylineDialog by remember { mutableStateOf(false) }
+    var telemetryHistory by remember { mutableStateOf<List<com.arballcompass.geo.V190ToolsMath.TelemetryPoint>>(emptyList()) }
     var showDockCityLangPicker by remember { mutableStateOf(false) }
     var stadiaSpanFraction by remember { mutableFloatStateOf(0.28f) }
     var showMoreDockSheet by remember { mutableStateOf(false) }
@@ -482,6 +489,8 @@ fun ArBallCompassScreen(
         settings.showMountainPeaks,
         settings.showLandmarks,
         settings.showAirports,
+        settings.showRiversAndLakes,
+        settings.showForestsAndNature,
         settings.truePeakElevation,
         settings.horizonRangeKm,
         settings.trackedCities,
@@ -512,6 +521,10 @@ fun ArBallCompassScreen(
                 landmarks = WorldCitiesDatabase.famousLandmarks,
                 showAirports = settings.showAirports,
                 airports = WorldCitiesDatabase.majorAirports,
+                showRiversAndLakes = settings.showRiversAndLakes,
+                riversAndLakes = WorldCitiesDatabase.majorRiversAndLakes,
+                showForestsAndNature = settings.showForestsAndNature,
+                forestsAndNature = WorldCitiesDatabase.majorForestsAndNature,
                 observerAltitudeMeters = locationInfo.altitudeMeters,
                 truePeakElevation = settings.truePeakElevation,
                 backtrackStart = backtrackStart,
@@ -521,6 +534,29 @@ fun ArBallCompassScreen(
                 cityNameLanguage = settings.cityNameLanguage,
                 zoomRatio = zoomRatio
             )
+        }
+    }
+
+    // #6 Live Elevation & Speed Telemetry Recorder (records every ~3s when GPS or barometer is active)
+    LaunchedEffect(locationInfo.latitude, locationInfo.longitude, locationInfo.altitudeMeters, locationInfo.speedMps, liveOrientationSnapshot.pressureHpa) {
+        val now = System.currentTimeMillis()
+        val lastTs = telemetryHistory.lastOrNull()?.timestampMs ?: 0L
+        if (now - lastTs >= 3000L) {
+            val baroAlt = liveOrientationSnapshot.pressureHpa?.let { p ->
+                com.arballcompass.geo.V180ProMath.pressureToAltitudeMeters(
+                    p.toDouble(),
+                    settings.baroSeaLevelQnhHpa.toDouble()
+                )
+            }
+            val altM = if (locationInfo.hasFix) locationInfo.altitudeMeters else baroAlt
+            if (altM != null) {
+                telemetryHistory = (telemetryHistory + com.arballcompass.geo.V190ToolsMath.TelemetryPoint(
+                    timestampMs = now,
+                    altitudeMeters = altM,
+                    speedMps = if (locationInfo.hasFix) locationInfo.speedMps else 0f,
+                    baroAltitudeMeters = baroAlt
+                )).takeLast(120)
+            }
         }
     }
 
@@ -1596,6 +1632,30 @@ fun ArBallCompassScreen(
                         closeAllDockPanels()
                         showPanorama360Dialog = true
                     },
+                    onOpenRadarScope = {
+                        closeAllDockPanels()
+                        showRadarScopeDialog = true
+                    },
+                    onOpenCoordsHub = {
+                        closeAllDockPanels()
+                        showCoordsHubDialog = true
+                    },
+                    onOpenTargetsBoard = {
+                        closeAllDockPanels()
+                        showTargetsBoardDialog = true
+                    },
+                    onOpenBezelCompass = {
+                        closeAllDockPanels()
+                        showBezelCompassDialog = true
+                    },
+                    onOpenElevSpeedGraph = {
+                        closeAllDockPanels()
+                        showElevSpeedGraphDialog = true
+                    },
+                    onOpenPeaksSkyline = {
+                        closeAllDockPanels()
+                        showPeaksSkylineDialog = true
+                    },
                     onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
                     onSelectProfile = { profile ->
                         updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
@@ -1830,6 +1890,112 @@ fun ArBallCompassScreen(
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     },
                     onDismiss = { showPanorama360Dialog = false }
+                )
+            }
+
+            if (showRadarScopeDialog) {
+                RadarScopeDialog(
+                    uiState = uiState,
+                    markers = visibleCityMarkers,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onTrackMarker = { marker ->
+                        val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
+                        }
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
+                            "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                        )
+                    },
+                    onOpenInMaps = { marker ->
+                        val uri = Uri.parse(
+                            "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
+                        )
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    },
+                    onDismiss = { showRadarScopeDialog = false }
+                )
+            }
+
+            if (showCoordsHubDialog) {
+                CoordsHubDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onCopyText = { value ->
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("AR Ball Compass Coordinates", value))
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Copied: $value", "تم النسخ: $value")
+                    },
+                    onTrackParsedPoint = { city ->
+                        updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${city.name} with red line", "تم تتبع ${city.name} بالخط الأحمر")
+                    },
+                    onSaveParsedWaypoint = { wp ->
+                        updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}")
+                    },
+                    onDismiss = { showCoordsHubDialog = false }
+                )
+            }
+
+            if (showTargetsBoardDialog) {
+                TargetsBoardDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onTrackCity = { city ->
+                        val deduped = settings.trackedCities.filterNot { it.name.equals(city.name, ignoreCase = true) }
+                        updateSettings(settings.copy(trackedCities = listOf(city) + deduped))
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Active target: ${city.displayName(settings.cityNameLanguage)}",
+                            "الهدف النشط: ${city.displayName(settings.cityNameLanguage)}"
+                        )
+                    },
+                    onDismiss = { showTargetsBoardDialog = false }
+                )
+            }
+
+            if (showBezelCompassDialog) {
+                BezelCompassDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onDismiss = { showBezelCompassDialog = false }
+                )
+            }
+
+            if (showElevSpeedGraphDialog) {
+                ElevSpeedGraphDialog(
+                    history = telemetryHistory,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onResetHistory = { telemetryHistory = emptyList() },
+                    onDismiss = { showElevSpeedGraphDialog = false }
+                )
+            }
+
+            if (showPeaksSkylineDialog) {
+                PeaksSkylineDialog(
+                    uiState = uiState,
+                    settings = settings,
+                    nightRed = nightRed,
+                    onTrackPeak = { peak ->
+                        val exists = settings.trackedCities.any { it.name.equals(peak.name, ignoreCase = true) }
+                        if (!exists) {
+                            updateSettings(settings.copy(trackedCities = settings.trackedCities + peak))
+                        }
+                        statusMessage = AppStrings.pick(
+                            settings.appLanguage,
+                            "Tracking ${peak.displayName(settings.cityNameLanguage)} with red line",
+                            "تم تتبع ${peak.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                        )
+                    },
+                    onDismiss = { showPeaksSkylineDialog = false }
                 )
             }
 

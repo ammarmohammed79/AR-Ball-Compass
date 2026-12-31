@@ -105,16 +105,19 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v1.8.0
-          - **30-Language App UI & 30-Language Places/Cities**: Full searchable 30-language picker for both the App UI and all Horizon Cities, Mountain Peaks, Landmarks, Airports, Stars, Celestial Labels, and live Online Place Search (English, Arabic, Kurdish Sorani, Turkish, Persian, French, Spanish, German, Italian, Portuguese, Russian, Chinese Simplified/Traditional, Japanese, Korean, Hindi, Urdu, Bengali, Indonesian, Malay, Vietnamese, Thai, Dutch, Polish, Ukrainian, Greek, Swedish, Romanian, Czech, and Swahili).
-          - **Map Distance & Land Area Ruler (\`#2\`)**: Switch the Interactive Map Picker into **Ruler & Area** mode to measure geodesic paths and closed polygons in **m² / km²**, **Hectares**, **Iraqi Donum (\`2,500 m²\`)**, and **Acres**.
-          - **Pro Coordinate Systems (\`#4\`)**: Live WGS84 **UTM Grid**, **MGRS Military**, and **Google Plus Codes** alongside DD and DMS in both the top-left HUD and Clipboard Copy.
-          - **Barometric Altimeter & Weather Trend (\`#5\`)**: Hardware barometer (\`TYPE_PRESSURE\`) integration with live \`hPa\`, barometric altitude, 1-tap GPS QNH calibration, sparkline graph, and weather pressure trend alerts.
-          - **360° Interactive Horizon Panorama Strip (\`#6\`)**: Flat scrollable 360° skyline explorer showing live camera FOV, cities, peaks, landmarks, airports, Sun/Moon, and 1-tap red-line tracking.
-          - **Visual AR Stadia Rangefinder (\`#7\`)**: Measure object distance or height visually using live camera FOV brackets — works completely without GPS.
-          - **One-Tap Smart Profiles (\`#8\`)**: Instant presets for **City / Drive**, **Hiking / Trail**, **Astronomy**, and **Surveyor Pro** in both the Quick Dock and Settings.
-          - **Full Backup & Restore (\`#10\`)**: Export and restore all settings, 30-language choices, pinned Quick Dock, waypoints, tracked cities, routes, and parked car in one portable JSON file.
-          - **Dynamic Version Fix**: Settings top header now automatically syncs with \`BuildConfig.VERSION_NAME\` (\`v1.8.0\`) alongside **About**.
+          ### Highlights in v1.9.0
+          - **2 New 3D AR Ball Layouts (\`L8\` & \`L9\` — 9 Total in a 3×3 Grid)**:
+            - **\`L8\` Gyro Gimbal**: 3 interlocking precision gyroscope rings (Azimuth Vernier ring, N-S Meridian, E-W Prime Vertical) with accent gimbal ticks while keeping the camera view wide open.
+            - **\`L9\` Hex Honeycomb Dome**: Futuristic Goldberg polyhedron hexagonal + pentagonal 3D sphere wrapping around you at 60fps.
+          - **New Nature Horizon Layers (Rivers, Lakes, Forests & Waterfalls)**: Toggle **Show Rivers & Lakes** (aqua pills: Tigris, Euphrates, Shatt al-Arab, Tharthar, Dukan, Marshes, Nile, Danube, etc.) and **Show Forests & Nature** (forest-green pills: Mosul Forest, Zawita, Barzan Reserve, Gali Ali Beg, Bekhal, Wadi Rum, Black Forest, Amazon, etc.) under **HORIZON CITIES & PEAKS** and in the Quick Dock **Layers** panel, with 30-language localization.
+          - **6 New Interactive Visual Quick Dock Tools**:
+            - **Radar Scope Pro**: Fullscreen zoomable polar radar (\`25–1500 km\`) with Head-Up / North-Up toggle, camera FOV cone, and 1-tap dot tracking.
+            - **Pro Coordinates Hub**: Live readout of all 5 coordinate systems (**DD / DMS / UTM / MGRS / Plus Code**) with 1-tap copy + universal coordinate parser to convert and track any pasted DD, UTM, or Plus Code.
+            - **Live Targets Board**: Multi-target dashboard sorted nearest-first with live rotating compass arrows for every tracked city, waypoint, route stop, parked car, and Qibla.
+            - **Bezel Compass Pro**: Precision 2D nautical/surveyor dial with a finger-rotatable outer azimuth ring, course deviation \`Δ\`, and NATO Mils.
+            - **Elevation & Speed Live Graph**: Dual live telemetry charts tracking altitude, ascent/descent gain/loss, and speed history.
+            - **Peaks Skyline**: Mountain silhouette relief chart comparing nearby summits by real altitude (\`m\`), distance, and true 3D elevation angle.
+          - **Full Persistence & Backup**: New nature toggles and Quick Dock tools are saved automatically and included in Full JSON Backup & Restore, with \`v1.9.0\` auto-synced across Settings & About.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

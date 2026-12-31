@@ -322,6 +322,62 @@ object WorldCitiesDatabase {
         CityLocation("London Heathrow (LHR)", "UK", 51.4700, -0.4543, arabicName = "مطار هيثرو LHR", category = com.arballcompass.model.PlaceCategory.AIRPORT)
     )
 
+    val majorRiversAndLakes: List<CityLocation> = listOf(
+        // Iraq & Regional Rivers, Lakes & Marshes
+        CityLocation("Tigris River", "Iraq", 33.3400, 44.3400, arabicName = "نهر دجلة", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Euphrates River", "Iraq", 33.3600, 43.7600, arabicName = "نهر الفرات", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Shatt al-Arab", "Iraq", 30.5200, 47.8400, arabicName = "شط العرب", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Diyala River", "Iraq", 33.7400, 44.6300, arabicName = "نهر ديالى", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Great Zab River", "Iraq", 36.2600, 43.6500, arabicName = "نهر الزاب الكبير", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Little Zab River", "Iraq", 35.7500, 44.1400, arabicName = "نهر الزاب الصغير", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Tharthar", "Iraq", 34.0000, 43.2500, arabicName = "بحيرة الثرثار", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Razaza", "Iraq", 32.7300, 43.6600, arabicName = "بحيرة الرزازة", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Dukan", "Iraq", 36.0200, 44.9700, arabicName = "بحيرة دوكان", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Darbandikhan", "Iraq", 35.1200, 45.7500, arabicName = "بحيرة دربندخان", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Hamrin", "Iraq", 34.1800, 45.0600, arabicName = "بحيرة حمرين", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Sawa", "Iraq", 31.3144, 45.0064, arabicName = "بحيرة ساوة", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Hawizeh Marshes", "Iraq", 31.6200, 47.6200, arabicName = "هور الحويزة", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Hammar Marshes", "Iraq", 30.8000, 46.9500, arabicName = "هور الحمار", category = com.arballcompass.model.PlaceCategory.WATER),
+        // Middle East & Global Iconic Waters
+        CityLocation("Arabian Gulf", "Middle East", 27.5000, 51.0000, arabicName = "الخليج العربي", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Van", "Turkey", 38.6300, 42.9000, arabicName = "بحيرة وان", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Urmia", "Iran", 37.7000, 45.3200, arabicName = "بحيرة أرومية", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Dead Sea", "Jordan/Palestine", 31.5590, 35.4732, arabicName = "البحر الميت", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Sea of Galilee", "Levant", 32.8231, 35.5831, arabicName = "بحيرة طبريا", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Caspian Sea", "Eurasia", 41.6700, 50.6700, arabicName = "بحر قزوين", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Red Sea", "Middle East", 22.0000, 38.0000, arabicName = "البحر الأحمر", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Nile River", "Egypt", 30.0500, 31.2200, arabicName = "نهر النيل", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Danube River", "Europe", 47.4979, 19.0402, arabicName = "نهر الدانوب", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Rhine River", "Europe", 50.9375, 6.9603, arabicName = "نهر الراين", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Geneva", "Switzerland", 46.4312, 6.5333, arabicName = "بحيرة جنيف", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Baikal", "Russia", 53.5587, 108.1650, arabicName = "بحيرة بايكال", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Lake Victoria", "East Africa", -1.0000, 33.0000, arabicName = "بحيرة فيكتوريا", category = com.arballcompass.model.PlaceCategory.WATER),
+        CityLocation("Amazon River", "South America", -3.1190, -60.0217, arabicName = "نهر الأمازون", category = com.arballcompass.model.PlaceCategory.WATER)
+    )
+
+    val majorForestsAndNature: List<CityLocation> = listOf(
+        // Iraq & Regional Forests, Waterfalls & Nature Reserves
+        CityLocation("Mosul Forest", "Iraq", 36.3820, 43.1320, arabicName = "غابات الموصل", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Zawita Pine Forest", "Iraq", 36.9061, 43.1444, arabicName = "غابات زاويته", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Barzan Nature Reserve", "Iraq", 36.9219, 44.0419, arabicName = "محمية بارزان الطبيعية", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Halgurd-Sakran Park", "Iraq", 36.6800, 44.8400, arabicName = "متنزه هلكورد سكران", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Gali Ali Beg Waterfall", "Iraq", 36.6331, 44.4425, arabicName = "شلال كلي علي بك", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Bekhal Waterfall", "Iraq", 36.6175, 44.4944, arabicName = "شلال بيخال", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Ahmed Awa Waterfall", "Iraq", 35.3081, 46.0772, arabicName = "شلال أحمد آوى", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Qara Dagh Forest", "Iraq", 35.3100, 45.3900, arabicName = "غابات قره داغ", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Zawraa Park Baghdad", "Iraq", 33.3125, 44.3768, arabicName = "متنزه الزوراء", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Al-Nukhaib Oasis", "Iraq", 32.0369, 42.2572, arabicName = "واحة النخيب", category = com.arballcompass.model.PlaceCategory.NATURE),
+        // Middle East & World Iconic Forests & Natural Wonders
+        CityLocation("Ajloun Forest Reserve", "Jordan", 32.3764, 35.7647, arabicName = "محمية غابات عجلون", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Wadi Rum Desert", "Jordan", 29.5765, 35.4194, arabicName = "صحراء وادي رم", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Al-Shouf Cedar Forest", "Lebanon", 33.6939, 35.7019, arabicName = "محمية أرز الشوف", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Golestan Forest", "Iran", 37.3900, 55.9800, arabicName = "غابات كلستان", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Black Forest", "Germany", 48.3000, 8.1500, arabicName = "الغابة السوداء", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Amazon Rainforest", "Brazil", -3.4653, -62.2159, arabicName = "غابات الأمازون", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Yellowstone Park", "USA", 44.4280, -110.5885, arabicName = "متنزه يلوستون", category = com.arballcompass.model.PlaceCategory.NATURE),
+        CityLocation("Serengeti National Park", "Tanzania", -2.3333, 34.8333, arabicName = "متنزه سيرينغيتي", category = com.arballcompass.model.PlaceCategory.NATURE)
+    )
+
     // Common alternate spellings / aliases (English + Arabic) -> canonical city name
     private val aliases = mapOf(
         "mecca" to "Makkah",
@@ -351,6 +407,8 @@ object WorldCitiesDatabase {
         "ebl" to "Erbil Intl (EBL)",
         "bsr" to "Basra Intl (BSR)",
         "dxb" to "Dubai Intl (DXB)",
+        "دجلة" to "Tigris River",
+        "الفرات" to "Euphrates River",
         "مكة" to "Makkah",
         "مكه" to "Makkah",
         "المدينة" to "Madinah",
@@ -364,7 +422,7 @@ object WorldCitiesDatabase {
     )
 
     private val allSearchablePlaces: List<CityLocation>
-        get() = cities + famousPeaks + famousLandmarks + majorAirports
+        get() = cities + famousPeaks + famousLandmarks + majorAirports + majorRiversAndLakes + majorForestsAndNature
 
     /**
      * Instant offline autocomplete suggestions supporting both English and Arabic queries.

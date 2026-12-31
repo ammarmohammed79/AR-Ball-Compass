@@ -237,6 +237,20 @@ class CityOverlayGlLayer {
                     namePaint.color = Color.parseColor("#3B0764")
                     distPaint.color = Color.parseColor("#6D28D9")
                 }
+                MarkerKind.HORIZON_WATER -> {
+                    bgPaint.color = Color.parseColor("#F5ECFEFF")
+                    borderPaint.color = Color.parseColor("#0891B2")
+                    iconPaint.color = Color.parseColor("#0891B2")
+                    namePaint.color = Color.parseColor("#164E63")
+                    distPaint.color = Color.parseColor("#0E7490")
+                }
+                MarkerKind.HORIZON_NATURE -> {
+                    bgPaint.color = Color.parseColor("#F5F0FDF4")
+                    borderPaint.color = Color.parseColor("#15803D")
+                    iconPaint.color = Color.parseColor("#15803D")
+                    namePaint.color = Color.parseColor("#14532D")
+                    distPaint.color = Color.parseColor("#166534")
+                }
                 MarkerKind.HORIZON_CITY -> {
                     bgPaint.color = Color.parseColor("#EDFFFFFF")
                     borderPaint.color = Color.parseColor("#0284C7")
