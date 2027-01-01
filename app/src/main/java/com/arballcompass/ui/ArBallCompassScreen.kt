@@ -1244,7 +1244,8 @@ fun ArBallCompassScreen(
 
     ArBallCompassTheme(
         sphereTheme = settings.sphereTheme,
-        visualMode = settings.uiVisualMode
+        visualMode = settings.uiVisualMode,
+        expressiveConfig = com.arballcompass.ui.theme.M3ExpressiveConfig.fromSettings(settings)
     ) {
         Box(
             modifier = Modifier

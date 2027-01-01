@@ -67,6 +67,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -98,14 +100,19 @@ import com.arballcompass.sensor.OrientationMath
 import com.arballcompass.ui.theme.InkMuted
 import com.arballcompass.ui.theme.InkPrimary
 import com.arballcompass.ui.theme.InkSecondary
+import com.arballcompass.ui.theme.LightSurfaceContainer
 import com.arballcompass.ui.theme.LightSurfaceSoft
 import com.arballcompass.ui.theme.LightSurfaceWhite
+import com.arballcompass.ui.theme.LocalM3ExpressiveConfig
+import com.arballcompass.ui.theme.M3Grid
 import com.arballcompass.ui.theme.NightRedBorder
+import com.arballcompass.ui.theme.NightRedContainer
 import com.arballcompass.ui.theme.NightRedInk
 import com.arballcompass.ui.theme.NightRedInkMuted
 import com.arballcompass.ui.theme.NightRedSurface
 import com.arballcompass.ui.theme.NightRedSurfaceSoft
 import com.arballcompass.ui.theme.NorthRed
+import com.arballcompass.ui.theme.rememberExpressiveMorphRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -258,9 +265,14 @@ fun SettingsSheet(
         cityQuery = ""
     }
 
+    val m3 = LocalM3ExpressiveConfig.current
+    val hostView = LocalView.current
+    val surfaceContainer = if (nightRed) NightRedContainer else LightSurfaceContainer
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = M3Grid.SheetCorner28, topEnd = M3Grid.SheetCorner28),
         containerColor = sheetBg,
         contentColor = ink
     ) {
@@ -269,9 +281,9 @@ fun SettingsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(horizontal = M3Grid.Space16)
+                .padding(bottom = M3Grid.Space32),
+            verticalArrangement = Arrangement.spacedBy(M3Grid.Space16)
         ) {
             // Header (auto-synced with BuildConfig.VERSION_NAME on every release)
             val headerVer = BuildConfig.VERSION_NAME
@@ -287,51 +299,63 @@ fun SettingsSheet(
                             "Compass Settings • v$headerVer",
                             "إعدادات البوصلة • v$headerVer"
                         ),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.3).sp,
                         color = ink
                     )
                     Text(
                         text = AppStrings.pick(
                             appLang,
-                            "North mode, 30 languages, AR layers, GPX & pro tools",
-                            "الشمال، 30 لغة، طبقات الواقع المعزز، GPX والأدوات"
+                            "Material 3 Expressive • 30 languages • AR & Pro tools",
+                            "Material 3 Expressive • 30 لغة • أدوات الواقع المعزز"
                         ),
                         fontSize = 12.sp,
                         color = inkSub
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close Settings", tint = inkSub)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(surfaceContainer)
+                        .clickable {
+                            m3.performTapHaptic(hostView)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close Settings", tint = ink, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // #6 Instant Settings Search & Quick-Jump Section Chips
+            // #6 Instant Settings Search & Quick-Jump Section Chips (M3 Expressive Pill Bar)
             OutlinedTextField(
                 value = settingsSearchQuery,
                 onValueChange = { settingsSearchQuery = it },
                 placeholder = {
                     Text(
-                        AppStrings.pick(appLang, "Search settings (e.g. KML, Loupe, Dock, Qibla)...", "ابحث في الإعدادات (مثل: عدسة، شريط، قبلة، KML)..."),
+                        AppStrings.pick(appLang, "Search settings (e.g. Design, KML, Loupe, Dock)...", "ابحث في الإعدادات (مثل: تصميم، عدسة، شريط، KML)..."),
                         fontSize = 12.sp,
                         color = InkMuted
                     )
                 },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = inkSub, modifier = Modifier.size(18.dp)) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = inkSub, modifier = Modifier.size(20.dp)) },
                 trailingIcon = {
                     if (settingsSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { settingsSearchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                        IconButton(onClick = { settingsSearchQuery = "" }, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = inkSub, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(M3Grid.PillCorner),
                 modifier = Modifier.fillMaxWidth()
             )
 
             val quickJumpTabs = listOf(
                 "all" to AppStrings.pick(appLang, "All", "الكل"),
+                "design" to AppStrings.pick(appLang, "Design", "التصميم"),
                 "horizon" to AppStrings.pick(appLang, "Horizon", "الأفق"),
                 "waypoints" to AppStrings.pick(appLang, "Pins & GPX", "النقاط وGPX"),
                 "layers" to AppStrings.pick(appLang, "AR & Alerts", "الطبقات والتنبيه"),
@@ -343,26 +367,31 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8)
             ) {
                 quickJumpTabs.forEach { (tabId, tabLabel) ->
                     val sel = activeSectionFilter == tabId && settingsSearchQuery.isBlank()
+                    val chipRadius = rememberExpressiveMorphRadius(
+                        active = sel,
+                        inactiveDp = 24.dp,
+                        activeDp = if (m3.concentricCorners) 14.dp else 12.dp
+                    )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(chipRadius))
+                            .background(if (sel) accent else surfaceContainer)
                             .clickable {
+                                m3.performTapHaptic(hostView)
                                 settingsSearchQuery = ""
                                 activeSectionFilter = tabId
                             }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = M3Grid.Space8)
                     ) {
                         Text(
                             tabLabel,
-                            color = if (sel) accent else inkSub,
-                            fontSize = 11.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                            color = if (sel) MaterialTheme.colorScheme.onPrimary else ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold
                         )
                     }
                 }
@@ -375,12 +404,12 @@ fun SettingsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SettingsSectionHeader(AppStrings.pick(appLang, "Smart Profiles", "الأوضاع الذكية الجاهزة"), inkSub)
+                SettingsSectionHeader(AppStrings.pick(appLang, "SMART PROFILES", "الأوضاع الذكية الجاهزة"), accent)
                 TextButton(onClick = { showCreateCustomProfile = !showCreateCustomProfile }) {
                     Text(
                         AppStrings.pick(appLang, "+ Save Current", "+ حفظ كـ بروفيل"),
                         color = accent,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -389,7 +418,7 @@ fun SettingsSheet(
             if (showCreateCustomProfile) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
@@ -397,11 +426,13 @@ fun SettingsSheet(
                         onValueChange = { newCustomProfileName = it },
                         placeholder = { Text(AppStrings.pick(appLang, "Custom profile name...", "اسم البروفيل المخصص..."), fontSize = 12.sp) },
                         singleLine = true,
+                        shape = RoundedCornerShape(M3Grid.SquircleCorner16),
                         modifier = Modifier.weight(1f)
                     )
                     Button(
                         onClick = {
                             if (newCustomProfileName.isNotBlank()) {
+                                m3.performTapHaptic(hostView, strong = true)
                                 val cp = com.arballcompass.geo.V200ProMath.captureCustomProfile(newCustomProfileName.trim(), settings)
                                 onSettingsChanged(
                                     settings.copy(
@@ -415,7 +446,7 @@ fun SettingsSheet(
                             }
                         },
                         enabled = newCustomProfileName.isNotBlank(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(M3Grid.SquircleCorner16)
                     ) {
                         Text(AppStrings.pick(appLang, "Save", "حفظ"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -424,12 +455,22 @@ fun SettingsSheet(
 
             val profileItems: List<com.arballcompass.model.CompassProfile?> =
                 listOf(null) + com.arballcompass.model.CompassProfile.entries
+            val stripOuter = if (m3.concentricCorners) 24.dp else 16.dp
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(stripOuter))
+                    .background(cardSoft)
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 profileItems.forEach { profile ->
                     val sel = settings.activeProfile == profile && settings.activeCustomProfileId == null
+                    val pillR = rememberExpressiveMorphRadius(
+                        active = sel,
+                        inactiveDp = 20.dp,
+                        activeDp = m3.innerRadius(stripOuter, 6.dp, minInner = 12.dp)
+                    )
                     val label = if (profile == null) {
                         AppStrings.pick(appLang, "Off", "إيقاف")
                     } else {
@@ -438,10 +479,10 @@ fun SettingsSheet(
                     Box(
                         modifier = Modifier
                             .weight(if (profile == null) 0.78f else 1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) accent.copy(alpha = 0.16f) else cardSoft)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) accent else dividerColor, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(pillR))
+                            .background(if (sel) accent else Color.Transparent)
                             .clickable {
+                                m3.performTapHaptic(hostView)
                                 val next = if (profile == null) {
                                     com.arballcompass.geo.V180ProMath.clearProfile(settings)
                                 } else {
@@ -449,14 +490,14 @@ fun SettingsSheet(
                                 }
                                 onSettingsChanged(next)
                             }
-                            .padding(horizontal = 4.dp, vertical = 9.dp),
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
-                            color = if (sel) ink else inkSub,
-                            fontSize = 10.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            color = if (sel) MaterialTheme.colorScheme.onPrimary else inkSub,
+                            fontSize = 11.sp,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
@@ -504,6 +545,108 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(color = dividerColor)
+            }
+
+            // #8–#14 Optional Expressive Design Principles Section
+            if (matchesSection("design", "design expressive material 3 concentric corners spring motion tabular numbers tnum scrim progressive disclosure calm edge thumb haptic تصميم زوايا حركة ارقام تباين سماء هادئة ابهام لمس اهتزاز")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsSectionHeader(
+                        AppStrings.pick(appLang, "EXPRESSIVE DESIGN OPTIONS (#8–#14)", "خيارات التصميم الإضافية (#8–#14)"),
+                        accent
+                    )
+                    TextButton(
+                        onClick = {
+                            m3.performTapHaptic(hostView)
+                            onSettingsChanged(
+                                settings.copy(
+                                    concentricCornersEnabled = true,
+                                    expressiveSpringMotion = true,
+                                    tabularNumbersEnabled = true,
+                                    adaptiveEdgeScrim = true,
+                                    progressiveDisclosureMode = false,
+                                    edgeToEdgeThumbZone = true,
+                                    microHapticsEnabled = true
+                                )
+                            )
+                        }
+                    ) {
+                        Text(
+                            AppStrings.pick(appLang, "Reset", "افتراضي"),
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#8 Concentric Corners", "#8 تطابق انحناء الزوايا"),
+                    subtitle = AppStrings.pick(appLang, "Matches inner corner radii mathematically to outer containers (outer - padding)", "مطابقة هندسية بين انحناء البطاقات الخارجية والعناصر الداخلية"),
+                    checked = settings.concentricCornersEnabled,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(concentricCornersEnabled = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#9 Expressive Spring Motion", "#9 الحركة الزنبركية التعبيرية"),
+                    subtitle = AppStrings.pick(appLang, "Bouncy spring shape-morphing (Pill ↔ Squircle) on active buttons & tabs", "حركة نابضية سلسة عند تحوّل الأزرار من دائرة إلى Squircle"),
+                    checked = settings.expressiveSpringMotion,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(expressiveSpringMotion = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#10 Tabular Figures (tnum)", "#10 ثبات عرض الأرقام المتحركة"),
+                    subtitle = AppStrings.pick(appLang, "Fixed-width numerals so live heading, pitch, altitude & hPa never jitter", "تثبيت عرض كل رقم لمنع اهتزاز قراءات البوصلة والارتفاع أثناء الحركة"),
+                    checked = settings.tabularNumbersEnabled,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(tabularNumbersEnabled = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#11 Subtle Outdoor Edge Scrim", "#11 تدرّج التباين أمام السماء الساطعة"),
+                    subtitle = AppStrings.pick(appLang, "Ultra-soft top sky gradient behind backgroundless telemetry for sunlight legibility", "تدرّج علوي شفاف جداً يضمن وضوح النصوص بدون خلفية أمام السماء المضيئة"),
+                    checked = settings.adaptiveEdgeScrim,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(adaptiveEdgeScrim = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#12 Progressive Disclosure (Calm HUD)", "#12 الواجهة الهادئة التدريجية"),
+                    subtitle = AppStrings.pick(appLang, "Hides idle top-right badges (0 km/h, 1.0x, idle calibrate) until needed", "إخفاء الشارات الثانوية غير النشطة تلقائياً ليبقى الأفق أكثر صفاءً"),
+                    checked = settings.progressiveDisclosureMode,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(progressiveDisclosureMode = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#13 Edge-to-Edge & Thumb-Zone", "#13 بيئة الإبهام والشاشة الكاملة"),
+                    subtitle = AppStrings.pick(appLang, "Ergonomic 52dp lower thumb-zone primary controls for one-handed use", "أزرار سفلية مريحة بارتفاع 52dp للاستخدام السهل بيد واحدة"),
+                    checked = settings.edgeToEdgeThumbZone,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(edgeToEdgeThumbZone = it)) }
+                )
+
+                SettingsToggleRow(
+                    title = AppStrings.pick(appLang, "#14 Choreographed Micro-Haptics", "#14 تناغم اللمس الاهتزازي"),
+                    subtitle = AppStrings.pick(appLang, "Crisp differentiated tactile clicks on dock buttons, toggles & FABs", "نقرات لمسية لطيفة ومميّزة مع كل تفاعل في الأزرار والقوائم"),
+                    checked = settings.microHapticsEnabled,
+                    ink = ink,
+                    inkSub = inkSub,
+                    onCheckedChange = { onSettingsChanged(settings.copy(microHapticsEnabled = it)) }
+                )
+
+                HorizontalDivider(color = dividerColor)
             }
 
             // SECTION 1: North Reference & SECTION 2: Horizon Cities & Peaks
@@ -2270,10 +2413,11 @@ fun SettingsSheet(
 private fun SettingsSectionHeader(title: String, color: Color) {
     Text(
         text = title,
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 1.0.sp,
+        modifier = Modifier.padding(top = M3Grid.Space4, start = M3Grid.Space4)
     )
 }
 
@@ -2290,27 +2434,37 @@ private fun NorthModeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) accentColor.copy(alpha = 0.12f) else cardSoft
-    val border = if (selected) accentColor else borderDefault
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
+    val cardR = rememberExpressiveMorphRadius(
+        active = selected,
+        inactiveDp = if (m3.concentricCorners) 24.dp else 16.dp,
+        activeDp = if (m3.concentricCorners) 18.dp else 14.dp
+    )
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else cardSoft
+    val titleColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else ink
+    val subColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f) else inkSub
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(cardR))
             .background(bg)
-            .border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp)
+            .clickable {
+                m3.performTapHaptic(view, strong = true)
+                onClick()
+            }
+            .padding(M3Grid.Space16)
     ) {
         Icon(
             imageVector = if (mode == NorthMode.TRUE_NORTH) Icons.Rounded.Public else Icons.Rounded.Explore,
             contentDescription = mode.displayName,
-            tint = if (selected) accentColor else inkSub,
-            modifier = Modifier.size(22.dp)
+            tint = if (selected) MaterialTheme.colorScheme.primary else inkSub,
+            modifier = Modifier.size(M3Grid.IconGlyph24)
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = mode.displayName, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(M3Grid.Space8))
+        Text(text = mode.displayName, color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(modifier = Modifier.height(2.dp))
-        Text(text = subtitle, color = inkSub, fontSize = 11.sp, lineHeight = 14.sp)
+        Text(text = subtitle, color = subColor, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 
@@ -2323,16 +2477,38 @@ private fun SettingsToggleRow(
     inkSub: Color,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
+    val cardRadius = if (m3.concentricCorners) 20.dp else 14.dp
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(cardRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable {
+                m3.performTapHaptic(view)
+                onCheckedChange(!checked)
+            }
+            .padding(horizontal = M3Grid.Space16, vertical = M3Grid.Space12),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(text = subtitle, color = inkSub, fontSize = 12.sp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = M3Grid.Space12),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(text = title, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = inkSub, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                m3.performTapHaptic(view)
+                onCheckedChange(it)
+            }
+        )
     }
 }
 
@@ -2345,17 +2521,29 @@ private fun SettingsSliderRow(
     ink: Color,
     onValueChange: (Float) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val cardRadius = if (m3.concentricCorners) 20.dp else 14.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(cardRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = M3Grid.Space16, vertical = M3Grid.Space12)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = title, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(text = title, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 text = valueLabel,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                style = TextStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = m3.numericFeatureSettings
+                )
             )
         }
         Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
@@ -2373,34 +2561,57 @@ private fun SegmentedOptionRow(
     inkSub: Color,
     onSelected: (Int) -> Unit
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
+    val outerRadius = if (m3.concentricCorners) 20.dp else 14.dp
+    val innerActiveR = m3.innerRadius(outerRadius, 6.dp, minInner = 12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(outerRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(M3Grid.Space12),
+        verticalArrangement = Arrangement.spacedBy(M3Grid.Space8)
+    ) {
+        Text(
+            text = label,
+            color = ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = M3Grid.Space4)
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEachIndexed { index, text ->
                 val isSelected = index == selectedIndex
+                val pillRadius = rememberExpressiveMorphRadius(
+                    active = isSelected,
+                    inactiveDp = 24.dp,
+                    activeDp = innerActiveR
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) accent.copy(alpha = 0.14f) else cardSoft)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) accent else borderDefault,
-                            shape = RoundedCornerShape(10.dp)
+                        .clip(RoundedCornerShape(pillRadius))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surface
                         )
-                        .clickable { onSelected(index) }
-                        .padding(vertical = 10.dp),
+                        .clickable {
+                            m3.performTapHaptic(view)
+                            onSelected(index)
+                        }
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = text,
-                        color = if (isSelected) ink else inkSub,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else inkSub,
                         fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                        maxLines = 1
                     )
                 }
             }

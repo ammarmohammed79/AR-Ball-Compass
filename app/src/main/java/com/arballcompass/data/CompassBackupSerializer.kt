@@ -107,6 +107,13 @@ object CompassBackupSerializer {
         field(sb, "horizonLabelScale", settings.horizonLabelScale.name, true)
         fieldBool(sb, "showCelestialEquator", settings.showCelestialEquator, true)
         fieldBool(sb, "showHorizonDistance", settings.showHorizonDistance, true)
+        fieldBool(sb, "concentricCornersEnabled", settings.concentricCornersEnabled, true)
+        fieldBool(sb, "expressiveSpringMotion", settings.expressiveSpringMotion, true)
+        fieldBool(sb, "tabularNumbersEnabled", settings.tabularNumbersEnabled, true)
+        fieldBool(sb, "adaptiveEdgeScrim", settings.adaptiveEdgeScrim, true)
+        fieldBool(sb, "progressiveDisclosureMode", settings.progressiveDisclosureMode, true)
+        fieldBool(sb, "edgeToEdgeThumbZone", settings.edgeToEdgeThumbZone, true)
+        fieldBool(sb, "microHapticsEnabled", settings.microHapticsEnabled, true)
         fieldStringArray(sb, "enabledQuickTools", settings.enabledQuickTools.map { it.name }, true)
         fieldStringArray(sb, "pinnedQuickTools", settings.pinnedQuickTools.map { it.name }, true)
 
@@ -360,7 +367,14 @@ object CompassBackupSerializer {
             showAimLoupe = bool("showAimLoupe", fallback.showAimLoupe),
             horizonLabelScale = enumVal("horizonLabelScale", fallback.horizonLabelScale, com.arballcompass.model.HorizonLabelScale::valueOf),
             showCelestialEquator = bool("showCelestialEquator", fallback.showCelestialEquator),
-            showHorizonDistance = bool("showHorizonDistance", fallback.showHorizonDistance)
+            showHorizonDistance = bool("showHorizonDistance", fallback.showHorizonDistance),
+            concentricCornersEnabled = bool("concentricCornersEnabled", fallback.concentricCornersEnabled),
+            expressiveSpringMotion = bool("expressiveSpringMotion", fallback.expressiveSpringMotion),
+            tabularNumbersEnabled = bool("tabularNumbersEnabled", fallback.tabularNumbersEnabled),
+            adaptiveEdgeScrim = bool("adaptiveEdgeScrim", fallback.adaptiveEdgeScrim),
+            progressiveDisclosureMode = bool("progressiveDisclosureMode", fallback.progressiveDisclosureMode),
+            edgeToEdgeThumbZone = bool("edgeToEdgeThumbZone", fallback.edgeToEdgeThumbZone),
+            microHapticsEnabled = bool("microHapticsEnabled", fallback.microHapticsEnabled)
         )
 
         RestoreSummary(

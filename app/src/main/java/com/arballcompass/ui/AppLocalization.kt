@@ -590,6 +590,15 @@ object AppLocalization {
             "ms" to "Besar", "vi" to "Lớn", "th" to "ใหญ่", "nl" to "Groot",
             "pl" to "Duży", "uk" to "Великий", "el" to "Μεγάλο", "sv" to "Stor",
             "ro" to "Mare", "cs" to "Velký", "sw" to "Kubwa"
+        ),
+        "Design" to mapOf(
+            "ckb" to "دیزاین", "tr" to "Tasarım", "fa" to "طراحی", "fr" to "Design",
+            "es" to "Diseño", "de" to "Design", "it" to "Design", "pt" to "Design",
+            "ru" to "Дизайн", "zh" to "设计", "zh-TW" to "設計", "ja" to "デザイン", "ko" to "디자인",
+            "hi" to "डिज़ाइन", "ur" to "ڈیزائن", "bn" to "ডিজাইন", "id" to "Desain",
+            "ms" to "Reka Bentuk", "vi" to "Thiết kế", "th" to "การออกแบบ", "nl" to "Ontwerp",
+            "pl" to "Wygląd", "uk" to "Дизайн", "el" to "Σχεδίαση", "sv" to "Design",
+            "ro" to "Design", "cs" to "Design", "sw" to "Muundo"
         )
     )
 

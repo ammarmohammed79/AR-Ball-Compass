@@ -88,11 +88,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -119,12 +121,19 @@ import com.arballcompass.sensor.OrientationMath
 import com.arballcompass.ui.theme.GpsGreen
 import com.arballcompass.ui.theme.InkPrimary
 import com.arballcompass.ui.theme.LightBorderSubtle
+import com.arballcompass.ui.theme.LightSurfaceContainer
 import com.arballcompass.ui.theme.LightSurfacePill
+import com.arballcompass.ui.theme.LightSurfaceSoft
+import com.arballcompass.ui.theme.LocalM3ExpressiveConfig
+import com.arballcompass.ui.theme.M3Grid
 import com.arballcompass.ui.theme.NightRedBorder
+import com.arballcompass.ui.theme.NightRedContainer
 import com.arballcompass.ui.theme.NightRedInk
 import com.arballcompass.ui.theme.NightRedPill
+import com.arballcompass.ui.theme.NightRedSurfaceSoft
 import com.arballcompass.ui.theme.NorthRed
 import com.arballcompass.ui.theme.WarnAmber
+import com.arballcompass.ui.theme.rememberExpressiveMorphRadius
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -325,14 +334,35 @@ fun CompassHudOverlay(
             )
         }
 
+        val m3 = LocalM3ExpressiveConfig.current
+
+        // #11 Optional Subtle Outdoor Edge Scrim (keeps backgroundless top telemetry legible against bright sky)
+        if (m3.adaptiveEdgeScrim && isLiveCamera && !nightRed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = if (highContrast) 0.42f else 0.28f),
+                                Color.Black.copy(alpha = if (highContrast) 0.16f else 0.08f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+
         // 3. Top Header: Optional Aviation HUD Tape + Top-Left Unified Telemetry + Top-Right Badges
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = M3Grid.Space16, vertical = M3Grid.Space8),
+            verticalArrangement = Arrangement.spacedBy(M3Grid.Space8)
         ) {
             if (settings.showAviationTape) {
                 AviationHeadingTape(
@@ -369,23 +399,23 @@ fun CompassHudOverlay(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Clean top-right corner: only compact contextual badges when active
+                // Clean top-right corner: M3 Expressive solid tonal contextual pills
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(M3Grid.Space8)
                 ) {
                     if (isFrozen) {
                         CompactTopBadge(
                             icon = Icons.Rounded.PauseCircle,
                             text = AppStrings.pick(appLang, "FROZEN • Tap", "مجمّد • استئناف"),
-                            tint = Color(0xFF0284C7),
+                            tint = accent,
                             nightRed = nightRed,
                             highContrast = highContrast,
                             onClick = onToggleFreeze
                         )
                     }
 
-                    if (isLiveCamera) {
+                    if (isLiveCamera && (!m3.progressiveDisclosure || zoomRatio > 1.05f)) {
                         CompactTopBadge(
                             icon = Icons.Rounded.ZoomIn,
                             text = String.format(Locale.US, "%.1fx", zoomRatio),
@@ -400,7 +430,8 @@ fun CompassHudOverlay(
                         )
                     }
 
-                    if (settings.showSpeedAndEta && uiState.location.hasFix) {
+                    val hasMovingSpeedOrEta = uiState.location.speedMps > 0.5f || (!activeEtaText.isNullOrBlank() && activeEtaText != "--")
+                    if (settings.showSpeedAndEta && uiState.location.hasFix && (!m3.progressiveDisclosure || hasMovingSpeedOrEta)) {
                         val spdStr = NavigationExtrasMath.formatSpeed(uiState.location.speedMps, settings.distanceUnit)
                         val etaSuffix = if (!activeEtaText.isNullOrBlank() && activeEtaText != "--") " • $activeEtaText" else ""
                         CompactTopBadge(
@@ -413,7 +444,9 @@ fun CompassHudOverlay(
                         )
                     }
 
-                    if (settings.showSunMoonPath && celestialSnapshot != null && celestialSnapshot.goldenHourSummary.isNotBlank()) {
+                    if (settings.showSunMoonPath && celestialSnapshot != null && celestialSnapshot.goldenHourSummary.isNotBlank() &&
+                        (!m3.progressiveDisclosure || celestialSnapshot.isGoldenHour)
+                    ) {
                         CompactTopBadge(
                             icon = Icons.Rounded.WbTwilight,
                             text = celestialSnapshot.goldenHourSummary,
@@ -1156,10 +1189,31 @@ fun CompassHudOverlay(
             val anyHiddenToolActive = settings.compactDockWithMore &&
                 allDockSpecs.any { it.tool !in settings.pinnedQuickTools && it.active }
 
+            // #1–#7 Material 3 Expressive Floating Toolbar Dock (Solid Surface Hierarchy + 8pt Grid + Concentric Corners)
+            val dockOuterRadius = if (m3.concentricCorners) M3Grid.SheetCorner28 else 20.dp
+            val dockBg = when {
+                nightRed -> NightRedPill
+                highContrast -> Color.White
+                else -> LightSurfacePill
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Bottom
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(dockOuterRadius))
+                    .clip(RoundedCornerShape(dockOuterRadius))
+                    .background(dockBg)
+                    .let {
+                        if (highContrast || nightRed) {
+                            it.border(
+                                width = if (highContrast) 1.5.dp else 1.dp,
+                                color = if (nightRed) NightRedBorder else InkPrimary,
+                                shape = RoundedCornerShape(dockOuterRadius)
+                            )
+                        } else it
+                    }
+                    .padding(M3Grid.Space8),
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (settings.showMiniRadar) {
                     MiniPolarRadar(
@@ -1176,7 +1230,7 @@ fun CompassHudOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     barSpecs.forEach { spec ->
@@ -1192,7 +1246,7 @@ fun CompassHudOverlay(
                         )
                     }
 
-                    // #11 Smart "More" Drawer Button
+                    // Smart "More" Drawer Button
                     QuickRoundToolButton(
                         icon = Icons.Rounded.GridView,
                         contentDescription = "More Tools",
@@ -1219,10 +1273,12 @@ fun CompassHudOverlay(
                 )
             }
 
-            // Primary Bottom Action Row
+            // Primary Bottom Action Row (#7 M3 Expressive Solid Roles + #13 Thumb-Zone Ergonomics)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (m3.edgeToEdgeThumbZone) M3Grid.Space4 else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LightHudControlButton(
@@ -1235,6 +1291,7 @@ fun CompassHudOverlay(
                         AppStrings.pick(appLang, "Digital Sky", "سماء رقمية")
                     },
                     highlighted = isLiveCamera,
+                    isPrimarySolid = false,
                     accentColor = if (nightRed) NightRedInk else accent,
                     nightRed = nightRed,
                     onClick = {
@@ -1243,23 +1300,29 @@ fun CompassHudOverlay(
                         } else {
                             onToggleArCamera()
                         }
-                    }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
 
-                LightHudControlButton(
-                    icon = Icons.Rounded.Tune,
-                    label = AppStrings.pick(appLang, "Calibrate", "معايرة"),
-                    highlighted = uiState.accuracy == SensorAccuracy.LOW ||
-                        uiState.accuracy == SensorAccuracy.UNRELIABLE,
-                    accentColor = if (nightRed) NightRedInk else WarnAmber,
-                    nightRed = nightRed,
-                    onClick = onOpenCalibration
-                )
+                val needsCalib = uiState.accuracy == SensorAccuracy.LOW ||
+                    uiState.accuracy == SensorAccuracy.UNRELIABLE
+                if (!m3.progressiveDisclosure || needsCalib) {
+                    LightHudControlButton(
+                        icon = Icons.Rounded.Tune,
+                        label = AppStrings.pick(appLang, "Calibrate", "معايرة"),
+                        highlighted = needsCalib,
+                        isPrimarySolid = false,
+                        accentColor = if (nightRed) NightRedInk else WarnAmber,
+                        nightRed = nightRed,
+                        onClick = onOpenCalibration
+                    )
+                }
 
                 LightHudControlButton(
                     icon = Icons.Rounded.Settings,
                     label = AppStrings.pick(appLang, "Settings", "الإعدادات"),
-                    highlighted = false,
+                    highlighted = true,
+                    isPrimarySolid = true,
                     accentColor = if (nightRed) NightRedInk else accent,
                     nightRed = nightRed,
                     onClick = onOpenSettings
@@ -1292,6 +1355,8 @@ private fun TopLeftUnifiedTelemetry(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val tnum = m3.numericFeatureSettings
     val loc = uiState.location
     val pitchInt = uiState.pitchDeg.roundToInt()
     val rollInt = uiState.rollDeg.roundToInt()
@@ -1337,7 +1402,7 @@ private fun TopLeftUnifiedTelemetry(
                 color = secondaryColor,
                 fontSize = TopHudUniformFontSize,
                 fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+                letterSpacing = 0.9.sp,
                 shadow = shadow
             )
         )
@@ -1347,10 +1412,11 @@ private fun TopLeftUnifiedTelemetry(
                 text = GeoMath.formatHeading(uiState.displayAzimuthDeg, settings.angleUnit),
                 style = TextStyle(
                     color = primaryColor,
-                    fontSize = 36.sp,
-                    fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    lineHeight = 38.sp,
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-1.0).sp,
+                    fontFeatureSettings = tnum,
+                    lineHeight = 44.sp,
                     shadow = shadow
                 )
             )
@@ -1364,11 +1430,11 @@ private fun TopLeftUnifiedTelemetry(
                         isLiveCamera -> Color(0xFF7DD3FC)
                         else -> accentColor
                     },
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
                     shadow = shadow
                 ),
-                modifier = Modifier.padding(bottom = 3.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
         }
 
@@ -1418,6 +1484,7 @@ private fun TopLeftUnifiedTelemetry(
                     fontSize = TopHudUniformFontSize,
                     fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = tnum,
                     shadow = shadow
                 )
             )
@@ -1438,6 +1505,7 @@ private fun TopLeftUnifiedTelemetry(
                     fontSize = TopHudUniformFontSize,
                     fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = tnum,
                     shadow = shadow
                 )
             )
@@ -1471,6 +1539,7 @@ private fun TopLeftUnifiedTelemetry(
                     fontSize = TopHudUniformFontSize,
                     fontWeight = telemetryWeight,
                     fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = tnum,
                     shadow = shadow
                 )
             )
@@ -1556,36 +1625,51 @@ private fun CompactTopBadge(
     highContrast: Boolean = false,
     onClick: (() -> Unit)?
 ) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
     val bg = when {
         nightRed -> NightRedPill
         highContrast -> Color.White
         else -> LightSurfacePill
     }
-    val border = when {
-        nightRed -> NightRedBorder
-        highContrast -> InkPrimary
-        else -> LightBorderSubtle
-    }
     val ink = if (nightRed) NightRedInk else if (highContrast) Color.Black else InkPrimary
 
     Row(
         modifier = Modifier
-            .shadow(3.dp, RoundedCornerShape(50))
+            .shadow(4.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(if (highContrast) 1.6.dp else 1.dp, border, RoundedCornerShape(50))
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .let {
+                if (highContrast || nightRed) {
+                    it.border(
+                        if (highContrast) 1.6.dp else 1.dp,
+                        if (nightRed) NightRedBorder else InkPrimary,
+                        RoundedCornerShape(50)
+                    )
+                } else it
+            }
+            .let {
+                if (onClick != null) {
+                    it.clickable {
+                        m3.performTapHaptic(view)
+                        onClick()
+                    }
+                } else it
+            }
+            .padding(horizontal = M3Grid.Space12, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-        Spacer(modifier = Modifier.width(4.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(M3Grid.Space4))
         Text(
             text = text,
-            color = ink,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold
+            style = TextStyle(
+                color = ink,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = m3.numericFeatureSettings,
+                fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold
+            )
         )
     }
 }
@@ -1759,48 +1843,65 @@ private fun QuickRoundToolButton(
     highContrast: Boolean = false,
     onClick: () -> Unit
 ) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
+
+    // #7 Material 3 Expressive Shape Morphing + #8 Concentric Corners + #9 Spring Motion:
+    // Inactive = full pill (24.dp), Active = expressive squircle (concentric 14.dp)
+    val activeRadius = m3.innerRadius(outer = M3Grid.SheetCorner28, padding = 14.dp, minInner = 14.dp)
+    val cornerRadius = rememberExpressiveMorphRadius(
+        active = active,
+        inactiveDp = 24.dp,
+        activeDp = activeRadius
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
+    // #1 Solid Colour System & #4 Surface Hierarchy (Solid fill when active, calm tonal container when inactive)
     val bg = when {
-        nightRed -> NightRedPill
+        nightRed && active -> MaterialTheme.colorScheme.primary
+        nightRed -> NightRedContainer
         highContrast && active -> Color(0xFF0F172A)
         highContrast -> Color.White
-        else -> LightSurfacePill
-    }
-    val border = when {
-        highContrast && active -> Color.White
         active -> activeColor
-        nightRed -> NightRedBorder
-        highContrast -> InkPrimary
-        else -> LightBorderSubtle
+        else -> LightSurfaceSoft
     }
     val tint = when {
-        highContrast && active && !nightRed -> Color.White
-        active -> activeColor
+        nightRed && active -> MaterialTheme.colorScheme.onPrimary
         nightRed -> NightRedInk
+        active -> Color.White
         highContrast -> Color.Black
         else -> InkPrimary
     }
 
     Column(
         modifier = Modifier
-            .shadow(4.dp, RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .background(bg)
-            .border(if (active || highContrast) 1.8.dp else 1.dp, border, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .let {
+                if (highContrast) {
+                    it.border(1.6.dp, if (active) Color.White else InkPrimary, shape)
+                } else it
+            }
+            .clickable {
+                m3.performTapHaptic(view)
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(M3Grid.IconGlyph20)
         )
         Text(
             text = label,
             color = tint,
-            fontSize = 9.sp,
-            fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold
+            fontSize = 9.5.sp,
+            fontWeight = if (active || highContrast) FontWeight.ExtraBold else FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
@@ -1842,42 +1943,66 @@ private fun LightHudControlButton(
     highlighted: Boolean,
     accentColor: Color,
     nightRed: Boolean,
+    isPrimarySolid: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bgColor = if (nightRed) NightRedPill else LightSurfacePill
-    val borderColor = when {
-        highlighted -> accentColor
-        nightRed -> NightRedBorder
-        else -> LightBorderSubtle
+    val m3 = LocalM3ExpressiveConfig.current
+    val view = LocalView.current
+
+    // #13 Thumb-Zone Ergonomics: 52dp generous height when ON, 44dp compact when OFF
+    val btnHeight = if (m3.edgeToEdgeThumbZone) M3Grid.PrimaryAction52 else 44.dp
+    // #7 Material 3 Expressive: Settings is a prominent Solid Primary Squircle FAB (18dp); secondary controls are Tonal Pills
+    val shape = if (isPrimarySolid) {
+        RoundedCornerShape(if (m3.concentricCorners) 18.dp else 14.dp)
+    } else {
+        RoundedCornerShape(50)
+    }
+
+    val bgColor = when {
+        isPrimarySolid -> MaterialTheme.colorScheme.primary
+        highlighted && !nightRed -> MaterialTheme.colorScheme.primaryContainer
+        highlighted && nightRed -> MaterialTheme.colorScheme.primaryContainer
+        nightRed -> NightRedPill
+        else -> LightSurfacePill
     }
     val contentTint = when {
-        highlighted -> accentColor
+        isPrimarySolid -> MaterialTheme.colorScheme.onPrimary
+        highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
         nightRed -> NightRedInk
         else -> InkPrimary
     }
 
     Row(
-        modifier = Modifier
-            .shadow(elevation = 4.dp, shape = RoundedCornerShape(50))
-            .clip(RoundedCornerShape(50))
+        modifier = modifier
+            .height(btnHeight)
+            .shadow(elevation = if (isPrimarySolid) 6.dp else 4.dp, shape = shape)
+            .clip(shape)
             .background(bgColor)
-            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .let {
+                if (nightRed && !isPrimarySolid) it.border(1.dp, NightRedBorder, shape) else it
+            }
+            .clickable {
+                m3.performTapHaptic(view, strong = isPrimarySolid)
+                onClick()
+            }
+            .padding(horizontal = M3Grid.Space16),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = contentTint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(M3Grid.IconGlyph20)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(M3Grid.Space8))
         Text(
             text = label,
             color = contentTint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 13.sp,
+            fontWeight = if (isPrimarySolid || highlighted) FontWeight.ExtraBold else FontWeight.Bold,
+            maxLines = 1
         )
     }
 }

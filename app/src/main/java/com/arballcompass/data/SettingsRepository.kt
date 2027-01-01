@@ -147,7 +147,14 @@ class SettingsRepository(context: Context) {
                 )
             }.getOrDefault(com.arballcompass.model.HorizonLabelScale.MEDIUM),
             showCelestialEquator = prefs.getBoolean(KEY_SHOW_CELESTIAL_EQUATOR, false),
-            showHorizonDistance = prefs.getBoolean(KEY_SHOW_HORIZON_DISTANCE, true)
+            showHorizonDistance = prefs.getBoolean(KEY_SHOW_HORIZON_DISTANCE, true),
+            concentricCornersEnabled = prefs.getBoolean(KEY_CONCENTRIC_CORNERS, true),
+            expressiveSpringMotion = prefs.getBoolean(KEY_SPRING_MOTION, true),
+            tabularNumbersEnabled = prefs.getBoolean(KEY_TABULAR_NUMBERS, true),
+            adaptiveEdgeScrim = prefs.getBoolean(KEY_ADAPTIVE_EDGE_SCRIM, true),
+            progressiveDisclosureMode = prefs.getBoolean(KEY_PROGRESSIVE_DISCLOSURE, false),
+            edgeToEdgeThumbZone = prefs.getBoolean(KEY_EDGE_TO_EDGE_THUMB, true),
+            microHapticsEnabled = prefs.getBoolean(KEY_MICRO_HAPTICS, true)
         )
     }
 
@@ -221,6 +228,13 @@ class SettingsRepository(context: Context) {
             .putString(KEY_HORIZON_LABEL_SCALE, settings.horizonLabelScale.name)
             .putBoolean(KEY_SHOW_CELESTIAL_EQUATOR, settings.showCelestialEquator)
             .putBoolean(KEY_SHOW_HORIZON_DISTANCE, settings.showHorizonDistance)
+            .putBoolean(KEY_CONCENTRIC_CORNERS, settings.concentricCornersEnabled)
+            .putBoolean(KEY_SPRING_MOTION, settings.expressiveSpringMotion)
+            .putBoolean(KEY_TABULAR_NUMBERS, settings.tabularNumbersEnabled)
+            .putBoolean(KEY_ADAPTIVE_EDGE_SCRIM, settings.adaptiveEdgeScrim)
+            .putBoolean(KEY_PROGRESSIVE_DISCLOSURE, settings.progressiveDisclosureMode)
+            .putBoolean(KEY_EDGE_TO_EDGE_THUMB, settings.edgeToEdgeThumbZone)
+            .putBoolean(KEY_MICRO_HAPTICS, settings.microHapticsEnabled)
             .apply()
     }
 
@@ -676,5 +690,12 @@ class SettingsRepository(context: Context) {
         const val KEY_HORIZON_LABEL_SCALE = "horizon_label_scale"
         const val KEY_SHOW_CELESTIAL_EQUATOR = "show_celestial_equator"
         const val KEY_SHOW_HORIZON_DISTANCE = "show_horizon_distance"
+        const val KEY_CONCENTRIC_CORNERS = "m3_concentric_corners"
+        const val KEY_SPRING_MOTION = "m3_spring_motion"
+        const val KEY_TABULAR_NUMBERS = "m3_tabular_numbers"
+        const val KEY_ADAPTIVE_EDGE_SCRIM = "m3_adaptive_edge_scrim"
+        const val KEY_PROGRESSIVE_DISCLOSURE = "m3_progressive_disclosure"
+        const val KEY_EDGE_TO_EDGE_THUMB = "m3_edge_to_edge_thumb"
+        const val KEY_MICRO_HAPTICS = "m3_micro_haptics"
     }
 }

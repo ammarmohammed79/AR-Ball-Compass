@@ -105,16 +105,15 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v2.0.0
-          - **Bearing + Distance Geodesic Projection**: Compute exact destination coordinates (DD, UTM, Plus Code) from Current GPS or any saved pin/city given a bearing & distance (\`m / km / mi / NM\`) and immediately save offline or track with a red AR line.
-          - **Field Measurement Log & CSV Export**: Capture timestamped field readings (GPS, Heading, Pitch, Roll, Altitude, Barometer hPa, Title & Notes) in a persistent log with 1-tap RFC-4180 **CSV Export** for Excel / Google Sheets.
-          - **Full GPX 1.1 & KML 2.2 Import / Export**: Export waypoints, tracked targets, multi-stop routes, and backtrack trails to standard \`.gpx\` and Google Earth \`.kml\`, with automatic duplicate filtering on import.
-          - **Custom Smart Profiles**: Save your own current setup as a named custom profile alongside the 4 built-in presets and \`Off\` mode (also included in Full JSON Backup & Restore).
-          - **Instant Settings Search & Quick-Jump Tabs**: Search any setting in English or Arabic and filter sections with 1-tap category pills.
-          - **Quick Dock Priority Reordering & Clean AR Shortcut**: Reorder pinned Quick Dock buttons (\`↑ / ↓\`) in your exact preferred order, plus a dedicated **Clean AR** quick button alongside double-tap HUD hiding.
-          - **Proximity Geofence Alert**: Configurable radius (\`50m\` – \`2km\`) alerting you with haptics and an on-screen banner when approaching saved waypoints, tracked targets, or your parked car.
-          - **Precision AR Aim Loupe**: Circular \`2x / 4x / 6x\` magnified vernier reticle (\`0.5°\` ticks, \`0.1°\` heading, pitch, and nearest aligned horizon target lock).
-          - **Horizon Polish & Celestial Equator**: Selectable **Horizon Label Size** (\`Small / Medium / Large\`), dashed 3D **Celestial Equator** arc (\`0°\` declination), and live **Optical Horizon Distance** in HUD telemetry.
+          ### Highlights in v2.1.0 — Material 3 Expressive Design System
+          - **Core 7 Design Principles Applied App-Wide**:
+            - **Solid Colour System & 4-Level Surface Hierarchy**: Cohesive tonal surfaces (\`Surface\`, \`SurfaceContainerLow\`, \`SurfaceContainer\`, \`SurfaceContainerHigh\`) in both Light/White and Night-Vision Red, replacing repetitive card borders.
+            - **8-Point Grid & Generous Negative Space**: Strict \`8dp / 16dp / 24dp\` spacing rhythm with clean breathing room around the AR viewport and Settings groups.
+            - **Typographic Hierarchy**: Expressive \`42sp Black\` compass heading display while preserving backgroundless uniform \`12sp\` top-left telemetry, paired with \`22sp ExtraBold\` sheet headers.
+            - **Material 3 Expressive Controls & Component Consistency**: Floating Expressive Toolbar Dock with **Pill ↔ Squircle** shape-morphing buttons, solid \`Primary\` Expressive Settings FAB, solid tonal Quick-Jump tabs, and grouped Settings cards.
+          - **7 Optional Expressive Principles (#8–#14)** configurable under **Settings → Design**:
+            - \`#8 Concentric Corners\`, \`#9 Expressive Spring Motion\`, \`#10 Tabular Figures (tnum)\`, \`#11 Subtle Outdoor Edge Scrim\`, \`#12 Progressive Disclosure (Calm HUD)\`, \`#13 Edge-to-Edge & Thumb-Zone\`, and \`#14 Choreographed Micro-Haptics\`.
+            - All 7 options are persisted locally and included in Full JSON Backup & Restore.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`

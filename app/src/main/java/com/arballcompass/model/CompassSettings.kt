@@ -385,5 +385,13 @@ data class CompassSettings(
     val showAimLoupe: Boolean = false,
     val horizonLabelScale: HorizonLabelScale = HorizonLabelScale.MEDIUM,
     val showCelestialEquator: Boolean = false,
-    val showHorizonDistance: Boolean = true
+    val showHorizonDistance: Boolean = true,
+    // v2.1.0 Optional Expressive Design Principles (#8–#14)
+    val concentricCornersEnabled: Boolean = true,
+    val expressiveSpringMotion: Boolean = true,
+    val tabularNumbersEnabled: Boolean = true,
+    val adaptiveEdgeScrim: Boolean = true,
+    val progressiveDisclosureMode: Boolean = false,
+    val edgeToEdgeThumbZone: Boolean = true,
+    val microHapticsEnabled: Boolean = true
 )
