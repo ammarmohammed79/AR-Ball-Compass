@@ -159,7 +159,17 @@ class SettingsRepository(context: Context) {
                 com.arballcompass.model.DockStyle.valueOf(
                     prefs.getString(KEY_DOCK_STYLE, com.arballcompass.model.DockStyle.SPLIT_ISLAND.name)!!
                 )
-            }.getOrDefault(com.arballcompass.model.DockStyle.SPLIT_ISLAND)
+            }.getOrDefault(com.arballcompass.model.DockStyle.SPLIT_ISLAND),
+            bottomBarStyle = runCatching {
+                com.arballcompass.model.BottomBarStyle.valueOf(
+                    prefs.getString(KEY_BOTTOM_BAR_STYLE, com.arballcompass.model.BottomBarStyle.CLASSIC_FULL.name)!!
+                )
+            }.getOrDefault(com.arballcompass.model.BottomBarStyle.CLASSIC_FULL),
+            hapticSteeringEnabled = prefs.getBoolean(KEY_HAPTIC_STEERING, false),
+            autoNightVisionLuxEnabled = prefs.getBoolean(KEY_AUTO_NIGHT_LUX, false),
+            showLuxBadge = prefs.getBoolean(KEY_SHOW_LUX_BADGE, false),
+            luxNightThreshold = prefs.getFloat(KEY_LUX_NIGHT_THRESHOLD, 8f).coerceIn(1f, 50f),
+            ghostReferences = deserializeGhostRefs(prefs.getString(KEY_GHOST_REFS, "[]"))
         )
     }
 
@@ -241,6 +251,12 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_EDGE_TO_EDGE_THUMB, settings.edgeToEdgeThumbZone)
             .putBoolean(KEY_MICRO_HAPTICS, settings.microHapticsEnabled)
             .putString(KEY_DOCK_STYLE, settings.dockStyle.name)
+            .putString(KEY_BOTTOM_BAR_STYLE, settings.bottomBarStyle.name)
+            .putBoolean(KEY_HAPTIC_STEERING, settings.hapticSteeringEnabled)
+            .putBoolean(KEY_AUTO_NIGHT_LUX, settings.autoNightVisionLuxEnabled)
+            .putBoolean(KEY_SHOW_LUX_BADGE, settings.showLuxBadge)
+            .putFloat(KEY_LUX_NIGHT_THRESHOLD, settings.luxNightThreshold)
+            .putString(KEY_GHOST_REFS, serializeGhostRefs(settings.ghostReferences))
             .apply()
     }
 
@@ -302,12 +318,18 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.ELEV_SPEED_GRAPH)
             parsed.add(QuickTool.PEAKS_SKYLINE)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 8) {
             parsed.add(QuickTool.PROJECTION)
             parsed.add(QuickTool.FIELD_LOG)
             parsed.add(QuickTool.AR_LOUPE)
             parsed.add(QuickTool.PROXIMITY_ALERT)
             parsed.add(QuickTool.CLEAN_HUD)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.HAPTIC_STEER)
+            parsed.add(QuickTool.GHOST_PHOTO)
+            parsed.add(QuickTool.LUX_AUTO_NIGHT)
+            parsed.add(QuickTool.P2P_CALC)
         }
         return parsed
     }
@@ -473,6 +495,8 @@ class SettingsRepository(context: Context) {
                     put("lon", wp.longitude)
                     put("alt", wp.altitudeMeters)
                     put("cat", wp.category.name)
+                    wp.photoPath?.takeIf { it.isNotBlank() }?.let { put("photo", it) }
+                    wp.audioPath?.takeIf { it.isNotBlank() }?.let { put("audio", it) }
                 }
             )
         }
@@ -496,7 +520,9 @@ class SettingsRepository(context: Context) {
                             latitude = obj.getDouble("lat"),
                             longitude = obj.getDouble("lon"),
                             altitudeMeters = obj.optDouble("alt", 0.0),
-                            category = cat
+                            category = cat,
+                            photoPath = obj.optString("photo", "").takeIf { it.isNotBlank() },
+                            audioPath = obj.optString("audio", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -592,6 +618,8 @@ class SettingsRepository(context: Context) {
                     put("pitch", e.pitchDeg.toDouble())
                     put("roll", e.rollDeg.toDouble())
                     e.pressureHpa?.let { put("p", it.toDouble()) }
+                    e.photoPath?.takeIf { it.isNotBlank() }?.let { put("photo", it) }
+                    e.audioPath?.takeIf { it.isNotBlank() }?.let { put("audio", it) }
                 }
             )
         }
@@ -617,7 +645,9 @@ class SettingsRepository(context: Context) {
                             headingDeg = o.optDouble("hdg", 0.0).toFloat(),
                             pitchDeg = o.optDouble("pitch", 0.0).toFloat(),
                             rollDeg = o.optDouble("roll", 0.0).toFloat(),
-                            pressureHpa = if (o.has("p")) o.optDouble("p").toFloat() else null
+                            pressureHpa = if (o.has("p")) o.optDouble("p").toFloat() else null,
+                            photoPath = o.optString("photo", "").takeIf { it.isNotBlank() },
+                            audioPath = o.optString("audio", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -625,9 +655,57 @@ class SettingsRepository(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    private fun serializeGhostRefs(refs: List<com.arballcompass.model.GhostReference>): String {
+        val arr = JSONArray()
+        for (g in refs.takeLast(40)) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", g.id)
+                    put("name", g.name)
+                    put("path", g.filePath)
+                    put("az", g.azimuthDeg.toDouble())
+                    put("pitch", g.pitchDeg.toDouble())
+                    put("zoom", g.zoomRatio.toDouble())
+                    put("lat", g.latitude)
+                    put("lon", g.longitude)
+                    put("ts", g.timestampMs)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeGhostRefs(raw: String?): List<com.arballcompass.model.GhostReference> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val path = o.optString("path", "")
+                    if (path.isNotBlank()) {
+                        add(
+                            com.arballcompass.model.GhostReference(
+                                id = o.getString("id"),
+                                name = o.optString("name", "Ghost"),
+                                filePath = path,
+                                azimuthDeg = o.optDouble("az", 0.0).toFloat(),
+                                pitchDeg = o.optDouble("pitch", 0.0).toFloat(),
+                                zoomRatio = o.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 10f),
+                                latitude = o.optDouble("lat", 0.0),
+                                longitude = o.optDouble("lon", 0.0),
+                                timestampMs = o.optLong("ts", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 8
+        const val CURRENT_QUICK_TOOLS_VERSION = 9
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -704,5 +782,11 @@ class SettingsRepository(context: Context) {
         const val KEY_EDGE_TO_EDGE_THUMB = "m3_edge_to_edge_thumb"
         const val KEY_MICRO_HAPTICS = "m3_micro_haptics"
         const val KEY_DOCK_STYLE = "quick_dock_style"
+        const val KEY_BOTTOM_BAR_STYLE = "bottom_bar_style"
+        const val KEY_HAPTIC_STEERING = "haptic_steering_enabled"
+        const val KEY_AUTO_NIGHT_LUX = "auto_night_vision_lux"
+        const val KEY_SHOW_LUX_BADGE = "show_lux_badge"
+        const val KEY_LUX_NIGHT_THRESHOLD = "lux_night_threshold"
+        const val KEY_GHOST_REFS = "ghost_photo_references"
     }
 }

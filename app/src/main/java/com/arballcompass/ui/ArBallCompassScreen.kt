@@ -181,6 +181,19 @@ fun ArBallCompassScreen(
     var showPeaksSkylineDialog by remember { mutableStateOf(false) }
     var showProjectionDialog by remember { mutableStateOf(false) }
     var showFieldLogDialog by remember { mutableStateOf(false) }
+    // v2.3.0 State (#3 Haptic Steering, #6 Ghost Photo, #9 Media Attachments, #10 P2P Calc)
+    var showGhostPanel by remember { mutableStateOf(false) }
+    var activeGhostRef by remember { mutableStateOf<com.arballcompass.model.GhostReference?>(null) }
+    var ghostOpacity by remember { mutableFloatStateOf(0.42f) }
+    var showP2pCalcDialog by remember { mutableStateOf(false) }
+    var hapticSteeringSummary by remember { mutableStateOf<String?>(null) }
+    val hapticSteeringEngine = remember { com.arballcompass.sensor.HapticSteeringEngine(context) }
+    val voiceRecorder = remember { com.arballcompass.data.VoiceNoteRecorder(context) }
+    val voicePlayer = remember { com.arballcompass.data.VoiceNotePlayer() }
+    var recordingTargetId by remember { mutableStateOf<String?>(null) }
+    var playingAudioPath by remember { mutableStateOf<String?>(null) }
+    var pendingAudioTargetId by remember { mutableStateOf<String?>(null) }
+    var previewPhotoPath by remember { mutableStateOf<String?>(null) }
     var activeProximityHit by remember { mutableStateOf<com.arballcompass.geo.V200ProMath.ProximityHit?>(null) }
     var alertedProximityIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var telemetryHistory by remember { mutableStateOf<List<com.arballcompass.geo.V190ToolsMath.TelemetryPoint>>(emptyList()) }
@@ -204,6 +217,7 @@ fun ArBallCompassScreen(
         showBarometerPanel = false
         showStadiaPanel = false
         showProfilesPanel = false
+        showGhostPanel = false
     }
 
     // Offline Backtrack / Breadcrumb Trail
@@ -1150,6 +1164,8 @@ fun ArBallCompassScreen(
         emfStatus = emfStatus,
         pressureHpa = orientationSnapshot.pressureHpa,
         hasBarometer = orientationSnapshot.hasBarometer || sensorManager.hasBarometer,
+        ambientLux = orientationSnapshot.ambientLux,
+        hasLightSensor = orientationSnapshot.hasLightSensor || sensorManager.hasLightSensor,
         cardinalDirection = OrientationMath.azimuthToCardinal(displayAzimuth),
         accuracy = orientationSnapshot.accuracy,
         location = locationInfo,
@@ -1159,6 +1175,220 @@ fun ArBallCompassScreen(
         detectedCameraFovDeg = detectedCameraFovDeg,
         lockedTarget = lockedTarget
     )
+
+    // #8 Auto Night-Vision Red via Ambient Light Lux Sensor (with hysteresis + 2.2s stability debounce)
+    LaunchedEffect(
+        settings.autoNightVisionLuxEnabled,
+        settings.luxNightThreshold,
+        settings.uiVisualMode,
+        orientationSnapshot.ambientLux
+    ) {
+        if (!settings.autoNightVisionLuxEnabled) return@LaunchedEffect
+        val lux = orientationSnapshot.ambientLux ?: return@LaunchedEffect
+        val currentlyNight = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED
+        val action = com.arballcompass.geo.V230ProMath.evaluateAutoNightMode(
+            ambientLux = lux,
+            currentlyNightRed = currentlyNight,
+            darkThresholdLux = settings.luxNightThreshold,
+            brightThresholdLux = settings.luxNightThreshold + 22f
+        )
+        if (action == com.arballcompass.geo.V230ProMath.LuxNightAction.KEEP_CURRENT) return@LaunchedEffect
+        delay(2200L)
+        val latestLux = orientationSnapshot.ambientLux ?: return@LaunchedEffect
+        val confirmed = com.arballcompass.geo.V230ProMath.evaluateAutoNightMode(
+            ambientLux = latestLux,
+            currentlyNightRed = settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED,
+            darkThresholdLux = settings.luxNightThreshold,
+            brightThresholdLux = settings.luxNightThreshold + 22f
+        )
+        when (confirmed) {
+            com.arballcompass.geo.V230ProMath.LuxNightAction.SWITCH_TO_NIGHT_RED -> {
+                updateSettings(settings.copy(uiVisualMode = UiVisualMode.NIGHT_VISION_RED))
+                statusMessage = AppStrings.pick(settings.appLanguage, "Auto Night-Vision Red (${latestLux.roundToInt()} lx)", "وضع ليلي تلقائي (${latestLux.roundToInt()} lx)")
+            }
+            com.arballcompass.geo.V230ProMath.LuxNightAction.SWITCH_TO_LIGHT_WHITE -> {
+                updateSettings(settings.copy(uiVisualMode = UiVisualMode.LIGHT_WHITE))
+                statusMessage = AppStrings.pick(settings.appLanguage, "Auto Daylight Light Mode (${latestLux.roundToInt()} lx)", "وضع نهاري تلقائي (${latestLux.roundToInt()} lx)")
+            }
+            com.arballcompass.geo.V230ProMath.LuxNightAction.KEEP_CURRENT -> Unit
+        }
+    }
+
+    // #3 Eyes-Free Haptic Steering toward highest-priority active navigation target
+    val hapticSteerTargetBearing: Pair<String, Float>? = remember(
+        settings.hapticSteeringEnabled,
+        courseLockTrueAzimuthDeg,
+        visibleCityMarkers
+    ) {
+        if (!settings.hapticSteeringEnabled) return@remember null
+        courseLockTrueAzimuthDeg?.let {
+            return@remember AppStrings.pick(settings.appLanguage, "Course", "المسار") to it
+        }
+        val priority = visibleCityMarkers.firstOrNull { it.kind == MarkerKind.ACTIVE_ROUTE_STOP }
+            ?: visibleCityMarkers.firstOrNull { it.kind == MarkerKind.TRACKED_CITY }
+            ?: visibleCityMarkers.firstOrNull { it.kind == MarkerKind.CUSTOM_WAYPOINT }
+            ?: visibleCityMarkers.firstOrNull { it.kind == MarkerKind.QIBLA }
+        priority?.let { it.city.displayName(settings.cityNameLanguage) to it.trueBearingDeg }
+    }
+
+    LaunchedEffect(settings.hapticSteeringEnabled, hapticSteerTargetBearing, trueAzimuth) {
+        if (!settings.hapticSteeringEnabled || hapticSteerTargetBearing == null) {
+            hapticSteeringEngine.reset()
+            hapticSteeringSummary = if (settings.hapticSteeringEnabled) {
+                AppStrings.pick(settings.appLanguage, "Steer: pick a target", "اختر هدفاً للتوجيه")
+            } else null
+            return@LaunchedEffect
+        }
+        val (targetName, targetAz) = hapticSteerTargetBearing
+        val cmd = com.arballcompass.geo.V230ProMath.computeSteeringCommand(
+            currentAzimuthDeg = trueAzimuth,
+            targetAzimuthDeg = targetAz
+        )
+        val arrow = when (cmd.direction) {
+            com.arballcompass.geo.V230ProMath.SteeringDirection.ON_COURSE -> "✓"
+            com.arballcompass.geo.V230ProMath.SteeringDirection.TURN_LEFT -> "← ${cmd.absDeltaDeg.roundToInt()}°"
+            com.arballcompass.geo.V230ProMath.SteeringDirection.TURN_RIGHT -> "→ ${cmd.absDeltaDeg.roundToInt()}°"
+        }
+        hapticSteeringSummary = "$targetName $arrow"
+        hapticSteeringEngine.update(cmd)
+    }
+
+    // Cleanup VoiceNoteRecorder & VoiceNotePlayer on dispose (#9)
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceRecorder.stopAndDiscard()
+            voicePlayer.stop()
+        }
+    }
+
+    fun applyMediaPathToTarget(targetKey: String, photoPath: String? = null, audioPath: String? = null) {
+        if (targetKey.startsWith("log:")) {
+            val id = targetKey.removePrefix("log:")
+            val updated = settings.fieldLogEntries.map { e ->
+                if (e.id == id) {
+                    if (photoPath != null && e.photoPath != photoPath) com.arballcompass.data.MediaAttachmentManager.deleteFileSafe(e.photoPath)
+                    if (audioPath != null && e.audioPath != audioPath) com.arballcompass.data.MediaAttachmentManager.deleteFileSafe(e.audioPath)
+                    e.copy(
+                        photoPath = photoPath ?: e.photoPath,
+                        audioPath = audioPath ?: e.audioPath
+                    )
+                } else e
+            }
+            updateSettings(settings.copy(fieldLogEntries = updated))
+        } else if (targetKey.startsWith("wp:")) {
+            val id = targetKey.removePrefix("wp:")
+            val updated = settings.customWaypoints.map { w ->
+                if (w.id == id) {
+                    if (photoPath != null && w.photoPath != photoPath) com.arballcompass.data.MediaAttachmentManager.deleteFileSafe(w.photoPath)
+                    if (audioPath != null && w.audioPath != audioPath) com.arballcompass.data.MediaAttachmentManager.deleteFileSafe(w.audioPath)
+                    w.copy(
+                        photoPath = photoPath ?: w.photoPath,
+                        audioPath = audioPath ?: w.audioPath
+                    )
+                } else w
+            }
+            updateSettings(settings.copy(customWaypoints = updated))
+        }
+    }
+
+    fun startVoiceNoteFor(targetKey: String) {
+        voicePlayer.stop { playingAudioPath = null }
+        val res = voiceRecorder.start(prefix = targetKey.replace(":", "_"))
+        if (res.isSuccess) {
+            recordingTargetId = targetKey
+            statusMessage = AppStrings.pick(settings.appLanguage, "Recording voice note...", "جارٍ تسجيل ملاحظة صوتية...")
+        } else {
+            recordingTargetId = null
+            statusMessage = AppStrings.pick(settings.appLanguage, "Could not start audio recorder", "تعذّر بدء تسجيل الصوت")
+        }
+    }
+
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingAudioTargetId
+        pendingAudioTargetId = null
+        if (granted && pending != null) {
+            startVoiceNoteFor(pending)
+        } else if (!granted) {
+            statusMessage = AppStrings.pick(settings.appLanguage, "Microphone permission required for voice notes", "يلزم إذن الميكروفون لتسجيل الملاحظات الصوتية")
+        }
+    }
+
+    fun toggleVoiceRecordingFor(targetKey: String) {
+        if (recordingTargetId == targetKey) {
+            val savedPath = voiceRecorder.stopAndSave()
+            recordingTargetId = null
+            if (savedPath != null) {
+                applyMediaPathToTarget(targetKey, audioPath = savedPath)
+                statusMessage = AppStrings.pick(settings.appLanguage, "Voice note saved", "تم حفظ الملاحظة الصوتية")
+            }
+            return
+        }
+        if (recordingTargetId != null) {
+            voiceRecorder.stopAndDiscard()
+            recordingTargetId = null
+        }
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            startVoiceNoteFor(targetKey)
+        } else {
+            pendingAudioTargetId = targetKey
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun attachSnapshotToTarget(targetKey: String) {
+        statusMessage = AppStrings.pick(settings.appLanguage, "Capturing snapshot attachment...", "جارٍ التقاط صورة مرفقة...")
+        sphereRenderer.requestFrameCapture { rawBitmap ->
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    val p = com.arballcompass.data.MediaAttachmentManager.saveAttachmentBitmap(context, rawBitmap, targetKey.replace(":", "_"))
+                    rawBitmap.recycle()
+                    p
+                }
+                if (savedPath != null) {
+                    applyMediaPathToTarget(targetKey, photoPath = savedPath)
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Snapshot attached", "تم إرفاق الصورة بنجاح")
+                }
+            }
+        }
+    }
+
+    fun captureGhostReference() {
+        val snapAz = trueAzimuth
+        val snapPitch = adjustedPitchDeg
+        val snapZoom = zoomRatio
+        val snapLat = locationInfo.latitude
+        val snapLon = locationInfo.longitude
+        val refId = UUID.randomUUID().toString()
+        val refName = "Ghost #${settings.ghostReferences.size + 1}"
+        statusMessage = AppStrings.pick(settings.appLanguage, "Saving Ghost Reference...", "جارٍ حفظ مرجع الشبح...")
+        sphereRenderer.requestFrameCapture { rawBitmap ->
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    val p = com.arballcompass.data.MediaAttachmentManager.saveGhostBitmap(context, rawBitmap, refId)
+                    rawBitmap.recycle()
+                    p
+                }
+                if (savedPath != null) {
+                    val ref = com.arballcompass.model.GhostReference(
+                        id = refId,
+                        name = refName,
+                        filePath = savedPath,
+                        azimuthDeg = snapAz,
+                        pitchDeg = snapPitch,
+                        zoomRatio = snapZoom,
+                        latitude = snapLat,
+                        longitude = snapLon
+                    )
+                    updateSettings(settings.copy(ghostReferences = settings.ghostReferences + ref))
+                    activeGhostRef = ref
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Ghost Ref saved (${snapAz.roundToInt()}°)", "تم حفظ المرجع (${snapAz.roundToInt()}°)")
+                }
+            }
+        }
+    }
 
     fun buildActivePhotoTargetLabel(): String? {
         val priority = visibleCityMarkers.firstOrNull { it.kind == MarkerKind.ACTIVE_ROUTE_STOP }
@@ -1242,6 +1472,448 @@ fun ArBallCompassScreen(
         )
     }
 
+    fun buildQuickDockV160(): QuickDockV160Controller = QuickDockV160Controller(
+        sosFlashEnabled = sosFlashEnabled,
+        manualFlat2DEnabled = manualFlat2DEnabled,
+        showLayersPanel = showLayersPanel,
+        showTriangulatePanel = showTriangulatePanel,
+        showAnglePanel = showAnglePanel,
+        showParkedCarPanel = showParkedCarPanel,
+        showTripStatsPanel = showTripStatsPanel,
+        showBallStylePanel = showBallStylePanel,
+        showBarometerPanel = showBarometerPanel,
+        showStadiaPanel = showStadiaPanel,
+        showProfilesPanel = showProfilesPanel,
+        showMoreSheet = showMoreDockSheet,
+        pressureHistory = pressureHistory,
+        stadiaSpanFraction = stadiaSpanFraction,
+        triStation1 = triStation1,
+        triOutcome = triOutcome,
+        anglePointA = anglePointA,
+        angleRefDistMeters = angleRefDistMeters,
+        tripStats = tripStats,
+        tripNowMs = tripClockNowMs,
+        onToggleTriangulate = {
+            val next = !showTriangulatePanel
+            closeAllDockPanels()
+            showTriangulatePanel = next
+        },
+        onCopyGps = {
+            val text = DockToolsMath.formatClipboardGpsText(uiState, settings)
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("AR Ball Compass Location", text))
+            statusMessage = AppStrings.pick(
+                settings.appLanguage,
+                "Coordinates & Maps link copied",
+                "تم نسخ الإحداثيات ورابط الخريطة"
+            )
+        },
+        onToggleSosFlash = {
+            sosFlashEnabled = !sosFlashEnabled
+            if (sosFlashEnabled) torchEnabled = false
+            statusMessage = if (sosFlashEnabled) {
+                AppStrings.pick(settings.appLanguage, "SOS Morse strobe ON", "وميض الطوارئ SOS يعمل")
+            } else {
+                AppStrings.pick(settings.appLanguage, "SOS strobe OFF", "تم إيقاف SOS")
+            }
+        },
+        onCycleOrClearTarget = {
+            val list = settings.trackedCities
+            when {
+                list.isEmpty() -> {
+                    statusMessage = AppStrings.pick(settings.appLanguage, "No active red-line target", "لا يوجد هدف محدد حالياً")
+                }
+                list.size == 1 -> {
+                    updateSettings(settings.copy(trackedCities = emptyList()))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Red line target cleared", "تم مسح الهدف والخط الأحمر")
+                }
+                else -> {
+                    val rotated = list.drop(1) + list.first()
+                    updateSettings(settings.copy(trackedCities = rotated))
+                    val activeName = rotated.first().displayName(settings.cityNameLanguage)
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Active target: $activeName", "الهدف النشط: $activeName")
+                }
+            }
+        },
+        onToggleLayersPanel = {
+            val next = !showLayersPanel
+            closeAllDockPanels()
+            showLayersPanel = next
+        },
+        onToggleNightVision = {
+            val nextMode = if (settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED) {
+                UiVisualMode.LIGHT_WHITE
+            } else {
+                UiVisualMode.NIGHT_VISION_RED
+            }
+            updateSettings(settings.copy(uiVisualMode = nextMode))
+            statusMessage = if (nextMode == UiVisualMode.NIGHT_VISION_RED) {
+                AppStrings.pick(settings.appLanguage, "Night-Vision Red ON", "وضع الرؤية الليلية مفعل")
+            } else {
+                AppStrings.pick(settings.appLanguage, "Light / White mode", "الوضع الفاتح مفعل")
+            }
+        },
+        onToggleCityLang = {
+            showDockCityLangPicker = true
+        },
+        onCycleHudReticle = {
+            val styles = ReticleStyle.entries
+            if (!settings.showAviationTape) {
+                updateSettings(settings.copy(showAviationTape = true))
+                statusMessage = AppStrings.pick(settings.appLanguage, "Aviation HUD Tape ON", "شريط الطيران مفعل")
+            } else {
+                val nextIdx = styles.indexOf(settings.reticleStyle) + 1
+                if (nextIdx < styles.size) {
+                    val nextStyle = styles[nextIdx]
+                    updateSettings(settings.copy(reticleStyle = nextStyle))
+                    statusMessage = "Reticle: ${nextStyle.displayName}"
+                } else {
+                    updateSettings(settings.copy(showAviationTape = false, reticleStyle = ReticleStyle.STANDARD))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Aviation HUD Tape OFF", "تم إخفاء شريط الطيران")
+                }
+            }
+        },
+        onCycleCamEco = {
+            when {
+                settings.arCameraEnabled && !settings.ecoMode30Fps -> {
+                    updateSettings(settings.copy(ecoMode30Fps = true))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Eco Mode 30fps ON", "وضع توفير البطارية 30fps")
+                }
+                settings.arCameraEnabled && settings.ecoMode30Fps -> {
+                    torchEnabled = false
+                    sosFlashEnabled = false
+                    updateSettings(settings.copy(arCameraEnabled = false, ecoMode30Fps = true))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Camera OFF (Sphere Only)", "إيقاف الكاميرا (كرة البوصلة فقط)")
+                }
+                else -> {
+                    updateSettings(settings.copy(arCameraEnabled = true, ecoMode30Fps = false))
+                    statusMessage = AppStrings.pick(settings.appLanguage, "AR Camera 60fps ON", "كاميرا AR 60fps")
+                }
+            }
+        },
+        onToggleAnglePanel = {
+            val next = !showAnglePanel
+            closeAllDockPanels()
+            showAnglePanel = next
+        },
+        onTapParkHome = {
+            val existing = settings.parkedCarLocation
+            if (existing == null) {
+                if (locationInfo.hasFix) {
+                    val spot = CityLocation(
+                        name = "Parked Car",
+                        country = "Parked",
+                        latitude = locationInfo.latitude,
+                        longitude = locationInfo.longitude,
+                        arabicName = "موقع السيارة"
+                    )
+                    updateSettings(settings.copy(parkedCarLocation = spot))
+                    statusMessage = AppStrings.pick(
+                        settings.appLanguage,
+                        "Parked Car spot saved! Tap again to navigate back",
+                        "تم حفظ موقع السيارة! اضغط مجدداً للعودة بالخط الأحمر"
+                    )
+                } else {
+                    statusMessage = AppStrings.pick(settings.appLanguage, "Waiting for GPS fix to save spot", "بانتظار إشارة GPS لحفظ الموقع")
+                }
+            } else {
+                val next = !showParkedCarPanel
+                closeAllDockPanels()
+                showParkedCarPanel = next
+            }
+        },
+        onToggleFlat2D = {
+            manualFlat2DEnabled = !manualFlat2DEnabled
+            flatCompassDismissedUntilTiltedUp = false
+        },
+        onToggleTripStatsPanel = {
+            val next = !showTripStatsPanel
+            closeAllDockPanels()
+            showTripStatsPanel = next
+            if (next) tripClockNowMs = System.currentTimeMillis()
+        },
+        onToggleBallStylePanel = {
+            val next = !showBallStylePanel
+            closeAllDockPanels()
+            showBallStylePanel = next
+        },
+        onToggleBarometerPanel = {
+            val next = !showBarometerPanel
+            closeAllDockPanels()
+            showBarometerPanel = next
+        },
+        onToggleStadiaPanel = {
+            val next = !showStadiaPanel
+            closeAllDockPanels()
+            showStadiaPanel = next
+        },
+        onToggleProfilesPanel = {
+            val next = !showProfilesPanel
+            closeAllDockPanels()
+            showProfilesPanel = next
+        },
+        onOpenPanorama360 = {
+            closeAllDockPanels()
+            showPanorama360Dialog = true
+        },
+        onOpenRadarScope = {
+            closeAllDockPanels()
+            showRadarScopeDialog = true
+        },
+        onOpenCoordsHub = {
+            closeAllDockPanels()
+            showCoordsHubDialog = true
+        },
+        onOpenTargetsBoard = {
+            closeAllDockPanels()
+            showTargetsBoardDialog = true
+        },
+        onOpenBezelCompass = {
+            closeAllDockPanels()
+            showBezelCompassDialog = true
+        },
+        onOpenElevSpeedGraph = {
+            closeAllDockPanels()
+            showElevSpeedGraphDialog = true
+        },
+        onOpenPeaksSkyline = {
+            closeAllDockPanels()
+            showPeaksSkylineDialog = true
+        },
+        activeProximityHit = activeProximityHit,
+        onDismissProximityHit = { activeProximityHit = null },
+        onOpenProjection = {
+            closeAllDockPanels()
+            showProjectionDialog = true
+        },
+        onOpenFieldLog = {
+            closeAllDockPanels()
+            showFieldLogDialog = true
+        },
+        onToggleAimLoupe = {
+            updateSettings(settings.copy(showAimLoupe = !settings.showAimLoupe))
+        },
+        onToggleProximityAlert = {
+            val next = !settings.proximityAlertEnabled
+            updateSettings(settings.copy(proximityAlertEnabled = next))
+            if (!next) {
+                activeProximityHit = null
+                alertedProximityIds = emptySet()
+            }
+            statusMessage = if (next) {
+                AppStrings.pick(settings.appLanguage, "Proximity Alert ON (${settings.proximityAlertRadiusMeters}m)", "تنبيه الاقتراب مفعّل (${settings.proximityAlertRadiusMeters}م)")
+            } else {
+                AppStrings.pick(settings.appLanguage, "Proximity Alert OFF", "تم إيقاف تنبيه الاقتراب")
+            }
+        },
+        onEnterCleanHud = {
+            closeAllDockPanels()
+            cleanHudMode = true
+        },
+        showGhostPanel = showGhostPanel,
+        activeGhost = activeGhostRef,
+        ghostOpacity = ghostOpacity,
+        hapticSteeringSummary = hapticSteeringSummary,
+        onToggleHapticSteering = {
+            val next = !settings.hapticSteeringEnabled
+            updateSettings(settings.copy(hapticSteeringEnabled = next))
+            statusMessage = if (next) {
+                AppStrings.pick(settings.appLanguage, "Eyes-Free Haptic Steering ON (1=Left, 2=Right)", "التوجيه بالاهتزاز مفعّل (1=يسار، 2=يمين)")
+            } else {
+                AppStrings.pick(settings.appLanguage, "Eyes-Free Haptic Steering OFF", "تم إيقاف التوجيه بالاهتزاز")
+            }
+        },
+        onToggleGhostPanel = {
+            val next = !showGhostPanel
+            closeAllDockPanels()
+            showGhostPanel = next
+            if (!next) activeGhostRef = null
+        },
+        onGhostOpacityChanged = { ghostOpacity = it },
+        onCaptureGhostReference = { captureGhostReference() },
+        onSelectGhostReference = { activeGhostRef = it },
+        onDeleteGhostReference = { delId ->
+            val removed = settings.ghostReferences.firstOrNull { it.id == delId }
+            com.arballcompass.data.MediaAttachmentManager.deleteFileSafe(removed?.filePath)
+            if (activeGhostRef?.id == delId) activeGhostRef = null
+            updateSettings(settings.copy(ghostReferences = settings.ghostReferences.filterNot { it.id == delId }))
+        },
+        onToggleLuxAutoNight = {
+            val next = !settings.autoNightVisionLuxEnabled
+            updateSettings(settings.copy(autoNightVisionLuxEnabled = next))
+            statusMessage = if (next) {
+                AppStrings.pick(settings.appLanguage, "Auto Night-Vision Red (Lux) ON", "التبديل الليلي التلقائي عبر حساس الضوء مفعّل")
+            } else {
+                AppStrings.pick(settings.appLanguage, "Auto Night-Vision Red OFF", "تم إيقاف التبديل الليلي التلقائي")
+            }
+        },
+        onOpenP2pCalc = {
+            closeAllDockPanels()
+            showP2pCalcDialog = true
+        },
+        onSelectCustomProfile = { cp ->
+            updateSettings(com.arballcompass.geo.V200ProMath.applyCustomProfile(settings, cp))
+            statusMessage = cp.name
+            showProfilesPanel = false
+        },
+        onSaveCustomProfile = { name ->
+            val cp = com.arballcompass.geo.V200ProMath.captureCustomProfile(name, settings)
+            updateSettings(
+                settings.copy(
+                    activeProfile = null,
+                    activeCustomProfileId = cp.id,
+                    customProfiles = settings.customProfiles + cp
+                )
+            )
+            statusMessage = AppStrings.pick(settings.appLanguage, "Saved profile: ${cp.name}", "تم حفظ البروفيل: ${cp.name}")
+        },
+        onDeleteCustomProfile = { id ->
+            updateSettings(
+                settings.copy(
+                    activeCustomProfileId = if (settings.activeCustomProfileId == id) null else settings.activeCustomProfileId,
+                    customProfiles = settings.customProfiles.filterNot { it.id == id }
+                )
+            )
+        },
+        onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
+        onSelectProfile = { profile ->
+            if (profile == null) {
+                updateSettings(com.arballcompass.geo.V180ProMath.clearProfile(settings))
+                statusMessage = AppStrings.pick(settings.appLanguage, "Smart Profiles: Off", "الأوضاع الذكية: إيقاف")
+            } else {
+                updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
+                statusMessage = AppStrings.pick(settings.appLanguage, profile.displayName, profile.arabicName)
+            }
+            showProfilesPanel = false
+        },
+        onUpdateBaroQnh = { qnh ->
+            updateSettings(settings.copy(baroSeaLevelQnhHpa = qnh))
+        },
+        onSyncBaroQnhToGps = {
+            val p = uiState.pressureHpa
+            if (p != null && locationInfo.hasFix) {
+                val newQnh = com.arballcompass.geo.V180ProMath.calibrateSeaLevelQnh(
+                    measuredPressureHpa = p.toDouble(),
+                    knownAltitudeMeters = locationInfo.altitudeMeters
+                ).toFloat()
+                updateSettings(settings.copy(baroSeaLevelQnhHpa = newQnh))
+                statusMessage = String.format(Locale.US, "QNH synced: %.1f hPa", newQnh)
+            }
+        },
+        onToggleMoreSheet = { open -> showMoreDockSheet = open },
+        onTogglePinTool = { tool ->
+            val cur = settings.pinnedQuickTools.toMutableSet()
+            if (tool in cur) {
+                if (cur.size > 1) cur.remove(tool)
+            } else {
+                cur.add(tool)
+            }
+            updateSettings(settings.copy(pinnedQuickTools = cur))
+        },
+        onToggleCompactDock = {
+            updateSettings(settings.copy(compactDockWithMore = !settings.compactDockWithMore))
+        },
+        onSettingsChanged = { updateSettings(it) },
+        onSightTriPos1 = {
+            if (locationInfo.hasFix) {
+                triStation1 = DockToolsMath.TriangulationStation(
+                    latitude = locationInfo.latitude,
+                    longitude = locationInfo.longitude,
+                    altitudeMeters = locationInfo.altitudeMeters,
+                    accuracyMeters = locationInfo.horizontalAccuracyMeters,
+                    trueBearingDeg = uiState.trueAzimuthDeg.toDouble(),
+                    pitchDeg = uiState.pitchDeg.toDouble()
+                )
+                triOutcome = null
+                statusMessage = AppStrings.pick(settings.appLanguage, "Pos 1 locked — move sideways & sight Pos 2", "تم حفظ الموقع 1 — تحرك جانبياً وارصد الموقع 2")
+            }
+        },
+        onSightTriPos2 = {
+            val s1 = triStation1 ?: return@QuickDockV160Controller
+            if (locationInfo.hasFix) {
+                val s2 = DockToolsMath.TriangulationStation(
+                    latitude = locationInfo.latitude,
+                    longitude = locationInfo.longitude,
+                    altitudeMeters = locationInfo.altitudeMeters,
+                    accuracyMeters = locationInfo.horizontalAccuracyMeters,
+                    trueBearingDeg = uiState.trueAzimuthDeg.toDouble(),
+                    pitchDeg = uiState.pitchDeg.toDouble()
+                )
+                triOutcome = DockToolsMath.computeTriangulation(s1, s2)
+            }
+        },
+        onTrackAndSaveTri = { res ->
+            val targetName = "Triangulated Target"
+            val targetCity = CityLocation(
+                name = targetName,
+                country = "Triangulated",
+                latitude = res.targetLatitude,
+                longitude = res.targetLongitude,
+                arabicName = "هدف مثبّت بالتثليث"
+            )
+            val wp = CustomWaypoint(
+                id = UUID.randomUUID().toString(),
+                name = targetName,
+                latitude = res.targetLatitude,
+                longitude = res.targetLongitude,
+                altitudeMeters = res.estimatedAltitudeMeters,
+                category = WaypointCategory.TRAVEL
+            )
+            val dedupedTracked = settings.trackedCities.filterNot { it.name == targetName }
+            updateSettings(
+                settings.copy(
+                    trackedCities = listOf(targetCity) + dedupedTracked,
+                    customWaypoints = settings.customWaypoints + wp
+                )
+            )
+            showTriangulatePanel = false
+            statusMessage = AppStrings.pick(settings.appLanguage, "Target saved & red line active!", "تم حفظ الهدف وتفعيل الخط الأحمر!")
+        },
+        onResetTri = {
+            triStation1 = null
+            triOutcome = null
+        },
+        onSetAngleA = {
+            anglePointA = uiState.trueAzimuthDeg.toDouble() to uiState.pitchDeg.toDouble()
+        },
+        onClearAngleA = {
+            anglePointA = null
+        },
+        onSelectAngleRefDist = { d -> angleRefDistMeters = d },
+        onTrackParkedCar = {
+            val car = settings.parkedCarLocation ?: return@QuickDockV160Controller
+            val deduped = settings.trackedCities.filterNot { it.name == car.name }
+            updateSettings(settings.copy(trackedCities = listOf(car) + deduped))
+            showParkedCarPanel = false
+            statusMessage = AppStrings.pick(settings.appLanguage, "Red line guiding back to Parked Car", "الخط الأحمر يوجّهك لموقع السيارة")
+        },
+        onUpdateParkedCar = {
+            if (locationInfo.hasFix) {
+                val updatedSpot = CityLocation(
+                    name = "Parked Car",
+                    country = "Parked",
+                    latitude = locationInfo.latitude,
+                    longitude = locationInfo.longitude,
+                    arabicName = "موقع السيارة"
+                )
+                updateSettings(settings.copy(parkedCarLocation = updatedSpot))
+                statusMessage = AppStrings.pick(settings.appLanguage, "Parked Car spot updated", "تم تحديث موقع السيارة")
+            }
+        },
+        onClearParkedCar = {
+            val filtered = settings.trackedCities.filterNot { it.name == "Parked Car" }
+            updateSettings(settings.copy(parkedCarLocation = null, trackedCities = filtered))
+            showParkedCarPanel = false
+            statusMessage = AppStrings.pick(settings.appLanguage, "Parked Car spot cleared", "تم حذف موقع السيارة")
+        },
+        onResetTripStats = {
+            tripStats = DockToolsMath.TripStatsState(startTimeMs = System.currentTimeMillis())
+            tripClockNowMs = System.currentTimeMillis()
+            statusMessage = AppStrings.pick(settings.appLanguage, "Trip stats reset", "تم تصفير إحصائيات الرحلة")
+        },
+        onCloseActivePanel = { closeAllDockPanels() }
+    )
+
     ArBallCompassTheme(
         sphereTheme = settings.sphereTheme,
         visualMode = settings.uiVisualMode,
@@ -1287,6 +1959,19 @@ fun ArBallCompassScreen(
                 factory = { glView },
                 modifier = Modifier.fillMaxSize()
             )
+
+            // #6 AR Ghost Photo Alignment Semi-Transparent Overlay
+            activeGhostRef?.let { ghost ->
+                GhostPhotoViewportOverlay(
+                    activeGhost = ghost,
+                    opacity = ghostOpacity,
+                    currentAzimuthDeg = trueAzimuth,
+                    currentPitchDeg = adjustedPitchDeg,
+                    currentZoom = zoomRatio,
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage
+                )
+            }
 
             CompassHudOverlay(
                 uiState = uiState,
@@ -1586,406 +2271,7 @@ fun ArBallCompassScreen(
                     showCalibrationDialog = true
                 },
                 onRequestPermissions = { requestAllPermissions() },
-                dockV160 = QuickDockV160Controller(
-                    sosFlashEnabled = sosFlashEnabled,
-                    manualFlat2DEnabled = manualFlat2DEnabled,
-                    showLayersPanel = showLayersPanel,
-                    showTriangulatePanel = showTriangulatePanel,
-                    showAnglePanel = showAnglePanel,
-                    showParkedCarPanel = showParkedCarPanel,
-                    showTripStatsPanel = showTripStatsPanel,
-                    showBallStylePanel = showBallStylePanel,
-                    showBarometerPanel = showBarometerPanel,
-                    showStadiaPanel = showStadiaPanel,
-                    showProfilesPanel = showProfilesPanel,
-                    showMoreSheet = showMoreDockSheet,
-                    pressureHistory = pressureHistory,
-                    stadiaSpanFraction = stadiaSpanFraction,
-                    triStation1 = triStation1,
-                    triOutcome = triOutcome,
-                    anglePointA = anglePointA,
-                    angleRefDistMeters = angleRefDistMeters,
-                    tripStats = tripStats,
-                    tripNowMs = tripClockNowMs,
-                    onToggleTriangulate = {
-                        val next = !showTriangulatePanel
-                        closeAllDockPanels()
-                        showTriangulatePanel = next
-                    },
-                    onCopyGps = {
-                        val text = DockToolsMath.formatClipboardGpsText(uiState, settings)
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("AR Ball Compass Location", text))
-                        statusMessage = AppStrings.pick(
-                            settings.appLanguage,
-                            "Coordinates & Maps link copied",
-                            "تم نسخ الإحداثيات ورابط الخريطة"
-                        )
-                    },
-                    onToggleSosFlash = {
-                        sosFlashEnabled = !sosFlashEnabled
-                        if (sosFlashEnabled) torchEnabled = false
-                        statusMessage = if (sosFlashEnabled) {
-                            AppStrings.pick(settings.appLanguage, "SOS Morse strobe ON", "وميض الطوارئ SOS يعمل")
-                        } else {
-                            AppStrings.pick(settings.appLanguage, "SOS strobe OFF", "تم إيقاف SOS")
-                        }
-                    },
-                    onCycleOrClearTarget = {
-                        val list = settings.trackedCities
-                        when {
-                            list.isEmpty() -> {
-                                statusMessage = AppStrings.pick(settings.appLanguage, "No active red-line target", "لا يوجد هدف محدد حالياً")
-                            }
-                            list.size == 1 -> {
-                                updateSettings(settings.copy(trackedCities = emptyList()))
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Red line target cleared", "تم مسح الهدف والخط الأحمر")
-                            }
-                            else -> {
-                                val rotated = list.drop(1) + list.first()
-                                updateSettings(settings.copy(trackedCities = rotated))
-                                val activeName = rotated.first().displayName(settings.cityNameLanguage)
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Active target: $activeName", "الهدف النشط: $activeName")
-                            }
-                        }
-                    },
-                    onToggleLayersPanel = {
-                        val next = !showLayersPanel
-                        closeAllDockPanels()
-                        showLayersPanel = next
-                    },
-                    onToggleNightVision = {
-                        val nextMode = if (settings.uiVisualMode == UiVisualMode.NIGHT_VISION_RED) {
-                            UiVisualMode.LIGHT_WHITE
-                        } else {
-                            UiVisualMode.NIGHT_VISION_RED
-                        }
-                        updateSettings(settings.copy(uiVisualMode = nextMode))
-                        statusMessage = if (nextMode == UiVisualMode.NIGHT_VISION_RED) {
-                            AppStrings.pick(settings.appLanguage, "Night-Vision Red ON", "وضع الرؤية الليلية مفعل")
-                        } else {
-                            AppStrings.pick(settings.appLanguage, "Light / White mode", "الوضع الفاتح مفعل")
-                        }
-                    },
-                    onToggleCityLang = {
-                        showDockCityLangPicker = true
-                    },
-                    onCycleHudReticle = {
-                        val styles = ReticleStyle.entries
-                        if (!settings.showAviationTape) {
-                            updateSettings(settings.copy(showAviationTape = true))
-                            statusMessage = AppStrings.pick(settings.appLanguage, "Aviation HUD Tape ON", "شريط الطيران مفعل")
-                        } else {
-                            val nextIdx = styles.indexOf(settings.reticleStyle) + 1
-                            if (nextIdx < styles.size) {
-                                val nextStyle = styles[nextIdx]
-                                updateSettings(settings.copy(reticleStyle = nextStyle))
-                                statusMessage = "Reticle: ${nextStyle.displayName}"
-                            } else {
-                                updateSettings(settings.copy(showAviationTape = false, reticleStyle = ReticleStyle.STANDARD))
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Aviation HUD Tape OFF", "تم إخفاء شريط الطيران")
-                            }
-                        }
-                    },
-                    onCycleCamEco = {
-                        when {
-                            settings.arCameraEnabled && !settings.ecoMode30Fps -> {
-                                updateSettings(settings.copy(ecoMode30Fps = true))
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Eco Mode 30fps ON", "وضع توفير البطارية 30fps")
-                            }
-                            settings.arCameraEnabled && settings.ecoMode30Fps -> {
-                                torchEnabled = false
-                                sosFlashEnabled = false
-                                updateSettings(settings.copy(arCameraEnabled = false, ecoMode30Fps = true))
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Camera OFF (Sphere Only)", "إيقاف الكاميرا (كرة البوصلة فقط)")
-                            }
-                            else -> {
-                                updateSettings(settings.copy(arCameraEnabled = true, ecoMode30Fps = false))
-                                statusMessage = AppStrings.pick(settings.appLanguage, "AR Camera 60fps ON", "كاميرا AR 60fps")
-                            }
-                        }
-                    },
-                    onToggleAnglePanel = {
-                        val next = !showAnglePanel
-                        closeAllDockPanels()
-                        showAnglePanel = next
-                    },
-                    onTapParkHome = {
-                        val existing = settings.parkedCarLocation
-                        if (existing == null) {
-                            if (locationInfo.hasFix) {
-                                val spot = CityLocation(
-                                    name = "Parked Car",
-                                    country = "Parked",
-                                    latitude = locationInfo.latitude,
-                                    longitude = locationInfo.longitude,
-                                    arabicName = "موقع السيارة"
-                                )
-                                updateSettings(settings.copy(parkedCarLocation = spot))
-                                statusMessage = AppStrings.pick(
-                                    settings.appLanguage,
-                                    "Parked Car spot saved! Tap again to navigate back",
-                                    "تم حفظ موقع السيارة! اضغط مجدداً للعودة بالخط الأحمر"
-                                )
-                            } else {
-                                statusMessage = AppStrings.pick(settings.appLanguage, "Waiting for GPS fix to save spot", "بانتظار إشارة GPS لحفظ الموقع")
-                            }
-                        } else {
-                            val next = !showParkedCarPanel
-                            closeAllDockPanels()
-                            showParkedCarPanel = next
-                        }
-                    },
-                    onToggleFlat2D = {
-                        manualFlat2DEnabled = !manualFlat2DEnabled
-                        flatCompassDismissedUntilTiltedUp = false
-                    },
-                    onToggleTripStatsPanel = {
-                        val next = !showTripStatsPanel
-                        closeAllDockPanels()
-                        showTripStatsPanel = next
-                        if (next) tripClockNowMs = System.currentTimeMillis()
-                    },
-                    onToggleBallStylePanel = {
-                        val next = !showBallStylePanel
-                        closeAllDockPanels()
-                        showBallStylePanel = next
-                    },
-                    onToggleBarometerPanel = {
-                        val next = !showBarometerPanel
-                        closeAllDockPanels()
-                        showBarometerPanel = next
-                    },
-                    onToggleStadiaPanel = {
-                        val next = !showStadiaPanel
-                        closeAllDockPanels()
-                        showStadiaPanel = next
-                    },
-                    onToggleProfilesPanel = {
-                        val next = !showProfilesPanel
-                        closeAllDockPanels()
-                        showProfilesPanel = next
-                    },
-                    onOpenPanorama360 = {
-                        closeAllDockPanels()
-                        showPanorama360Dialog = true
-                    },
-                    onOpenRadarScope = {
-                        closeAllDockPanels()
-                        showRadarScopeDialog = true
-                    },
-                    onOpenCoordsHub = {
-                        closeAllDockPanels()
-                        showCoordsHubDialog = true
-                    },
-                    onOpenTargetsBoard = {
-                        closeAllDockPanels()
-                        showTargetsBoardDialog = true
-                    },
-                    onOpenBezelCompass = {
-                        closeAllDockPanels()
-                        showBezelCompassDialog = true
-                    },
-                    onOpenElevSpeedGraph = {
-                        closeAllDockPanels()
-                        showElevSpeedGraphDialog = true
-                    },
-                    onOpenPeaksSkyline = {
-                        closeAllDockPanels()
-                        showPeaksSkylineDialog = true
-                    },
-                    activeProximityHit = activeProximityHit,
-                    onDismissProximityHit = { activeProximityHit = null },
-                    onOpenProjection = {
-                        closeAllDockPanels()
-                        showProjectionDialog = true
-                    },
-                    onOpenFieldLog = {
-                        closeAllDockPanels()
-                        showFieldLogDialog = true
-                    },
-                    onToggleAimLoupe = {
-                        updateSettings(settings.copy(showAimLoupe = !settings.showAimLoupe))
-                    },
-                    onToggleProximityAlert = {
-                        val next = !settings.proximityAlertEnabled
-                        updateSettings(settings.copy(proximityAlertEnabled = next))
-                        if (!next) {
-                            activeProximityHit = null
-                            alertedProximityIds = emptySet()
-                        }
-                        statusMessage = if (next) {
-                            AppStrings.pick(settings.appLanguage, "Proximity Alert ON (${settings.proximityAlertRadiusMeters}m)", "تنبيه الاقتراب مفعّل (${settings.proximityAlertRadiusMeters}م)")
-                        } else {
-                            AppStrings.pick(settings.appLanguage, "Proximity Alert OFF", "تم إيقاف تنبيه الاقتراب")
-                        }
-                    },
-                    onEnterCleanHud = {
-                        closeAllDockPanels()
-                        cleanHudMode = true
-                    },
-                    onSelectCustomProfile = { cp ->
-                        updateSettings(com.arballcompass.geo.V200ProMath.applyCustomProfile(settings, cp))
-                        statusMessage = cp.name
-                        showProfilesPanel = false
-                    },
-                    onSaveCustomProfile = { name ->
-                        val cp = com.arballcompass.geo.V200ProMath.captureCustomProfile(name, settings)
-                        updateSettings(
-                            settings.copy(
-                                activeProfile = null,
-                                activeCustomProfileId = cp.id,
-                                customProfiles = settings.customProfiles + cp
-                            )
-                        )
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved profile: ${cp.name}", "تم حفظ البروفيل: ${cp.name}")
-                    },
-                    onDeleteCustomProfile = { id ->
-                        updateSettings(
-                            settings.copy(
-                                activeCustomProfileId = if (settings.activeCustomProfileId == id) null else settings.activeCustomProfileId,
-                                customProfiles = settings.customProfiles.filterNot { it.id == id }
-                            )
-                        )
-                    },
-                    onStadiaSpanChanged = { frac -> stadiaSpanFraction = frac },
-                    onSelectProfile = { profile ->
-                        if (profile == null) {
-                            updateSettings(com.arballcompass.geo.V180ProMath.clearProfile(settings))
-                            statusMessage = AppStrings.pick(settings.appLanguage, "Smart Profiles: Off", "الأوضاع الذكية: إيقاف")
-                        } else {
-                            updateSettings(com.arballcompass.geo.V180ProMath.applyProfile(settings, profile))
-                            statusMessage = AppStrings.pick(settings.appLanguage, profile.displayName, profile.arabicName)
-                        }
-                        showProfilesPanel = false
-                    },
-                    onUpdateBaroQnh = { qnh ->
-                        updateSettings(settings.copy(baroSeaLevelQnhHpa = qnh))
-                    },
-                    onSyncBaroQnhToGps = {
-                        val p = uiState.pressureHpa
-                        if (p != null && locationInfo.hasFix) {
-                            val newQnh = com.arballcompass.geo.V180ProMath.calibrateSeaLevelQnh(
-                                measuredPressureHpa = p.toDouble(),
-                                knownAltitudeMeters = locationInfo.altitudeMeters
-                            ).toFloat()
-                            updateSettings(settings.copy(baroSeaLevelQnhHpa = newQnh))
-                            statusMessage = String.format(Locale.US, "QNH synced: %.1f hPa", newQnh)
-                        }
-                    },
-                    onToggleMoreSheet = { open -> showMoreDockSheet = open },
-                    onTogglePinTool = { tool ->
-                        val cur = settings.pinnedQuickTools.toMutableSet()
-                        if (tool in cur) {
-                            if (cur.size > 1) cur.remove(tool)
-                        } else {
-                            cur.add(tool)
-                        }
-                        updateSettings(settings.copy(pinnedQuickTools = cur))
-                    },
-                    onToggleCompactDock = {
-                        updateSettings(settings.copy(compactDockWithMore = !settings.compactDockWithMore))
-                    },
-                    onSettingsChanged = { updateSettings(it) },
-                    onSightTriPos1 = {
-                        if (locationInfo.hasFix) {
-                            triStation1 = DockToolsMath.TriangulationStation(
-                                latitude = locationInfo.latitude,
-                                longitude = locationInfo.longitude,
-                                altitudeMeters = locationInfo.altitudeMeters,
-                                accuracyMeters = locationInfo.horizontalAccuracyMeters,
-                                trueBearingDeg = uiState.trueAzimuthDeg.toDouble(),
-                                pitchDeg = uiState.pitchDeg.toDouble()
-                            )
-                            triOutcome = null
-                            statusMessage = AppStrings.pick(settings.appLanguage, "Pos 1 locked — move sideways & sight Pos 2", "تم حفظ الموقع 1 — تحرك جانبياً وارصد الموقع 2")
-                        }
-                    },
-                    onSightTriPos2 = {
-                        val s1 = triStation1 ?: return@QuickDockV160Controller
-                        if (locationInfo.hasFix) {
-                            val s2 = DockToolsMath.TriangulationStation(
-                                latitude = locationInfo.latitude,
-                                longitude = locationInfo.longitude,
-                                altitudeMeters = locationInfo.altitudeMeters,
-                                accuracyMeters = locationInfo.horizontalAccuracyMeters,
-                                trueBearingDeg = uiState.trueAzimuthDeg.toDouble(),
-                                pitchDeg = uiState.pitchDeg.toDouble()
-                            )
-                            triOutcome = DockToolsMath.computeTriangulation(s1, s2)
-                        }
-                    },
-                    onTrackAndSaveTri = { res ->
-                        val targetName = "Triangulated Target"
-                        val targetCity = CityLocation(
-                            name = targetName,
-                            country = "Triangulated",
-                            latitude = res.targetLatitude,
-                            longitude = res.targetLongitude,
-                            arabicName = "هدف مثبّت بالتثليث"
-                        )
-                        val wp = CustomWaypoint(
-                            id = UUID.randomUUID().toString(),
-                            name = targetName,
-                            latitude = res.targetLatitude,
-                            longitude = res.targetLongitude,
-                            altitudeMeters = res.estimatedAltitudeMeters,
-                            category = WaypointCategory.TRAVEL
-                        )
-                        val dedupedTracked = settings.trackedCities.filterNot { it.name == targetName }
-                        updateSettings(
-                            settings.copy(
-                                trackedCities = listOf(targetCity) + dedupedTracked,
-                                customWaypoints = settings.customWaypoints + wp
-                            )
-                        )
-                        showTriangulatePanel = false
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Target saved & red line active!", "تم حفظ الهدف وتفعيل الخط الأحمر!")
-                    },
-                    onResetTri = {
-                        triStation1 = null
-                        triOutcome = null
-                    },
-                    onSetAngleA = {
-                        anglePointA = uiState.trueAzimuthDeg.toDouble() to uiState.pitchDeg.toDouble()
-                    },
-                    onClearAngleA = {
-                        anglePointA = null
-                    },
-                    onSelectAngleRefDist = { d -> angleRefDistMeters = d },
-                    onTrackParkedCar = {
-                        val car = settings.parkedCarLocation ?: return@QuickDockV160Controller
-                        val deduped = settings.trackedCities.filterNot { it.name == car.name }
-                        updateSettings(settings.copy(trackedCities = listOf(car) + deduped))
-                        showParkedCarPanel = false
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Red line guiding back to Parked Car", "الخط الأحمر يوجّهك لموقع السيارة")
-                    },
-                    onUpdateParkedCar = {
-                        if (locationInfo.hasFix) {
-                            val updatedSpot = CityLocation(
-                                name = "Parked Car",
-                                country = "Parked",
-                                latitude = locationInfo.latitude,
-                                longitude = locationInfo.longitude,
-                                arabicName = "موقع السيارة"
-                            )
-                            updateSettings(settings.copy(parkedCarLocation = updatedSpot))
-                            statusMessage = AppStrings.pick(settings.appLanguage, "Parked Car spot updated", "تم تحديث موقع السيارة")
-                        }
-                    },
-                    onClearParkedCar = {
-                        val filtered = settings.trackedCities.filterNot { it.name == "Parked Car" }
-                        updateSettings(settings.copy(parkedCarLocation = null, trackedCities = filtered))
-                        showParkedCarPanel = false
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Parked Car spot cleared", "تم حذف موقع السيارة")
-                    },
-                    onResetTripStats = {
-                        tripStats = DockToolsMath.TripStatsState(startTimeMs = System.currentTimeMillis())
-                        tripClockNowMs = System.currentTimeMillis()
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Trip stats reset", "تم تصفير إحصائيات الرحلة")
-                    },
-                    onCloseActivePanel = { closeAllDockPanels() }
-                )
+                dockV160 = buildQuickDockV160()
             )
 
             // #2 Live Built-In QR Scanner Viewfinder Overlay
@@ -2061,218 +2347,63 @@ fun ArBallCompassScreen(
                     onImportBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                     },
+                    recordingTargetId = recordingTargetId,
+                    playingAudioPath = playingAudioPath,
+                    onAttachPhotoToWaypoint = { wpId -> attachSnapshotToTarget("wp:$wpId") },
+                    onViewPhoto = { path -> previewPhotoPath = path },
+                    onToggleRecordAudioForWaypoint = { wpId -> toggleVoiceRecordingFor("wp:$wpId") },
+                    onTogglePlayAudio = { path -> voicePlayer.togglePlay(path) { playingAudioPath = it } },
                     onDismiss = { showSettingsSheet = false }
                 )
             }
 
-            if (showPanorama360Dialog) {
-                HorizonPanoramaDialog(
-                    cameraTrueAzimuthDeg = trueAzimuth,
-                    cameraFovDeg = detectedCameraFovDeg ?: settings.fovDegrees,
-                    markers = visibleCityMarkers,
-                    celestialSnapshot = celestialSnapshot,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onTrackMarker = { marker ->
-                        val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
-                        if (!exists) {
-                            updateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
-                        }
-                        statusMessage = AppStrings.pick(
-                            settings.appLanguage,
-                            "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
-                            "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
-                        )
-                    },
-                    onOpenInMaps = { marker ->
-                        val uri = Uri.parse(
-                            "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
-                        )
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    },
-                    onDismiss = { showPanorama360Dialog = false }
-                )
-            }
-
-            if (showRadarScopeDialog) {
-                RadarScopeDialog(
-                    uiState = uiState,
-                    markers = visibleCityMarkers,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onTrackMarker = { marker ->
-                        val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
-                        if (!exists) {
-                            updateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
-                        }
-                        statusMessage = AppStrings.pick(
-                            settings.appLanguage,
-                            "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
-                            "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
-                        )
-                    },
-                    onOpenInMaps = { marker ->
-                        val uri = Uri.parse(
-                            "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
-                        )
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    },
-                    onDismiss = { showRadarScopeDialog = false }
-                )
-            }
-
-            if (showCoordsHubDialog) {
-                CoordsHubDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onCopyText = { value ->
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("AR Ball Compass Coordinates", value))
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Copied: $value", "تم النسخ: $value")
-                    },
-                    onTrackParsedPoint = { city ->
-                        updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${city.name} with red line", "تم تتبع ${city.name} بالخط الأحمر")
-                    },
-                    onSaveParsedWaypoint = { wp ->
-                        updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}")
-                    },
-                    onDismiss = { showCoordsHubDialog = false }
-                )
-            }
-
-            if (showTargetsBoardDialog) {
-                TargetsBoardDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onTrackCity = { city ->
-                        val deduped = settings.trackedCities.filterNot { it.name.equals(city.name, ignoreCase = true) }
-                        updateSettings(settings.copy(trackedCities = listOf(city) + deduped))
-                        statusMessage = AppStrings.pick(
-                            settings.appLanguage,
-                            "Active target: ${city.displayName(settings.cityNameLanguage)}",
-                            "الهدف النشط: ${city.displayName(settings.cityNameLanguage)}"
-                        )
-                    },
-                    onDismiss = { showTargetsBoardDialog = false }
-                )
-            }
-
-            if (showBezelCompassDialog) {
-                BezelCompassDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onDismiss = { showBezelCompassDialog = false }
-                )
-            }
-
-            if (showElevSpeedGraphDialog) {
-                ElevSpeedGraphDialog(
-                    history = telemetryHistory,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onResetHistory = { telemetryHistory = emptyList() },
-                    onDismiss = { showElevSpeedGraphDialog = false }
-                )
-            }
-
-            if (showPeaksSkylineDialog) {
-                PeaksSkylineDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    nightRed = nightRed,
-                    onTrackPeak = { peak ->
-                        val exists = settings.trackedCities.any { it.name.equals(peak.name, ignoreCase = true) }
-                        if (!exists) {
-                            updateSettings(settings.copy(trackedCities = settings.trackedCities + peak))
-                        }
-                        statusMessage = AppStrings.pick(
-                            settings.appLanguage,
-                            "Tracking ${peak.displayName(settings.cityNameLanguage)} with red line",
-                            "تم تتبع ${peak.displayName(settings.cityNameLanguage)} بالخط الأحمر"
-                        )
-                    },
-                    onDismiss = { showPeaksSkylineDialog = false }
-                )
-            }
-
-            if (showProjectionDialog) {
-                ProjectionDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    appLang = settings.appLanguage,
-                    nightRed = nightRed,
-                    onSaveWaypoint = { wp ->
-                        updateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}")
-                    },
-                    onTrackCity = { city ->
-                        val exists = settings.trackedCities.any { it.name.equals(city.name, ignoreCase = true) }
-                        if (!exists) {
-                            updateSettings(settings.copy(trackedCities = settings.trackedCities + city))
-                        }
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${city.name} on AR", "تم تتبع ${city.name} على الأفق")
-                    },
-                    onDismiss = { showProjectionDialog = false }
-                )
-            }
-
-            if (showFieldLogDialog) {
-                FieldLogDialog(
-                    uiState = uiState,
-                    settings = settings,
-                    appLang = settings.appLanguage,
-                    nightRed = nightRed,
-                    onAddEntry = { entry ->
-                        updateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries + entry))
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Logged: ${entry.title}", "تم تسجيل: ${entry.title}")
-                    },
-                    onDeleteEntry = { id ->
-                        updateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries.filterNot { it.id == id }))
-                    },
-                    onTrackEntry = { entry ->
-                        val target = CityLocation(
-                            name = entry.title,
-                            country = "Field Log",
-                            latitude = entry.latitude,
-                            longitude = entry.longitude,
-                            elevationMeters = entry.altitudeMeters.roundToInt()
-                        )
-                        val exists = settings.trackedCities.any { it.name.equals(target.name, ignoreCase = true) }
-                        if (!exists) {
-                            updateSettings(settings.copy(trackedCities = settings.trackedCities + target))
-                        }
-                        showFieldLogDialog = false
-                        statusMessage = AppStrings.pick(settings.appLanguage, "Tracking ${entry.title} on AR", "تم تتبع ${entry.title} على الأفق")
-                    },
-                    onExportCsv = {
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                        exportFieldLogCsvLauncher.launch("ARBallCompass_FieldLog_$stamp.csv")
-                    },
-                    onDismiss = { showFieldLogDialog = false }
-                )
-            }
-
-            if (showDockCityLangPicker) {
-                LanguagePickerDialog(
-                    title = AppStrings.pick(settings.appLanguage, "City & Place Names Language (30)", "لغة أسماء المدن والمناطق (30 لغة)"),
-                    items = CityNameLanguage.entries.map { Triple(it.isoCode, it.nativeLabel, it.displayName) },
-                    selectedIsoCode = settings.cityNameLanguage.isoCode,
-                    appLang = settings.appLanguage,
-                    nightRed = nightRed,
-                    onSelectIso = { iso ->
-                        CityNameLanguage.entries.firstOrNull { it.isoCode == iso }?.let { chosen ->
-                            updateSettings(settings.copy(cityNameLanguage = chosen))
-                            statusMessage = "${chosen.nativeLabel} (${chosen.displayName})"
-                        }
-                    },
-                    onDismiss = { showDockCityLangPicker = false }
-                )
-            }
+            ArProDialogsHost(
+                uiState = uiState,
+                settings = settings,
+                trueAzimuth = trueAzimuth,
+                detectedCameraFovDeg = detectedCameraFovDeg,
+                visibleCityMarkers = visibleCityMarkers,
+                celestialSnapshot = celestialSnapshot,
+                telemetryHistory = telemetryHistory,
+                nightRed = nightRed,
+                showPanorama360Dialog = showPanorama360Dialog,
+                showRadarScopeDialog = showRadarScopeDialog,
+                showCoordsHubDialog = showCoordsHubDialog,
+                showTargetsBoardDialog = showTargetsBoardDialog,
+                showBezelCompassDialog = showBezelCompassDialog,
+                showElevSpeedGraphDialog = showElevSpeedGraphDialog,
+                showPeaksSkylineDialog = showPeaksSkylineDialog,
+                showProjectionDialog = showProjectionDialog,
+                showFieldLogDialog = showFieldLogDialog,
+                showP2pCalcDialog = showP2pCalcDialog,
+                showDockCityLangPicker = showDockCityLangPicker,
+                previewPhotoPath = previewPhotoPath,
+                recordingTargetId = recordingTargetId,
+                playingAudioPath = playingAudioPath,
+                onUpdateSettings = { updateSettings(it) },
+                onStatusMessage = { statusMessage = it },
+                onResetTelemetryHistory = { telemetryHistory = emptyList() },
+                onExportFieldLogCsv = {
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    exportFieldLogCsvLauncher.launch("ARBallCompass_FieldLog_$stamp.csv")
+                },
+                onAttachPhotoToEntry = { entryId -> attachSnapshotToTarget("log:$entryId") },
+                onViewPhoto = { path -> previewPhotoPath = path },
+                onDismissPhotoPreview = { previewPhotoPath = null },
+                onToggleRecordAudioForEntry = { entryId -> toggleVoiceRecordingFor("log:$entryId") },
+                onTogglePlayAudio = { path -> voicePlayer.togglePlay(path) { playingAudioPath = it } },
+                onDismissPanorama360 = { showPanorama360Dialog = false },
+                onDismissRadarScope = { showRadarScopeDialog = false },
+                onDismissCoordsHub = { showCoordsHubDialog = false },
+                onDismissTargetsBoard = { showTargetsBoardDialog = false },
+                onDismissBezelCompass = { showBezelCompassDialog = false },
+                onDismissElevSpeedGraph = { showElevSpeedGraphDialog = false },
+                onDismissPeaksSkyline = { showPeaksSkylineDialog = false },
+                onDismissProjection = { showProjectionDialog = false },
+                onDismissFieldLog = { showFieldLogDialog = false },
+                onDismissP2pCalc = { showP2pCalcDialog = false },
+                onDismissDockCityLangPicker = { showDockCityLangPicker = false }
+            )
 
             if (showQuickSearchDialog) {
                 QuickSearchDialog(
@@ -2389,5 +2520,306 @@ fun ArBallCompassScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ArProDialogsHost(
+    uiState: CompassUiState,
+    settings: CompassSettings,
+    trueAzimuth: Float,
+    detectedCameraFovDeg: Float?,
+    visibleCityMarkers: List<com.arballcompass.model.ResolvedCityMarker>,
+    celestialSnapshot: CelestialMath.CelestialSnapshot?,
+    telemetryHistory: List<com.arballcompass.geo.V190ToolsMath.TelemetryPoint>,
+    nightRed: Boolean,
+    showPanorama360Dialog: Boolean,
+    showRadarScopeDialog: Boolean,
+    showCoordsHubDialog: Boolean,
+    showTargetsBoardDialog: Boolean,
+    showBezelCompassDialog: Boolean,
+    showElevSpeedGraphDialog: Boolean,
+    showPeaksSkylineDialog: Boolean,
+    showProjectionDialog: Boolean,
+    showFieldLogDialog: Boolean,
+    showP2pCalcDialog: Boolean,
+    showDockCityLangPicker: Boolean,
+    previewPhotoPath: String?,
+    recordingTargetId: String?,
+    playingAudioPath: String?,
+    onUpdateSettings: (CompassSettings) -> Unit,
+    onStatusMessage: (String) -> Unit,
+    onResetTelemetryHistory: () -> Unit,
+    onExportFieldLogCsv: () -> Unit,
+    onAttachPhotoToEntry: (String) -> Unit,
+    onViewPhoto: (String) -> Unit,
+    onDismissPhotoPreview: () -> Unit,
+    onToggleRecordAudioForEntry: (String) -> Unit,
+    onTogglePlayAudio: (String) -> Unit,
+    onDismissPanorama360: () -> Unit,
+    onDismissRadarScope: () -> Unit,
+    onDismissCoordsHub: () -> Unit,
+    onDismissTargetsBoard: () -> Unit,
+    onDismissBezelCompass: () -> Unit,
+    onDismissElevSpeedGraph: () -> Unit,
+    onDismissPeaksSkyline: () -> Unit,
+    onDismissProjection: () -> Unit,
+    onDismissFieldLog: () -> Unit,
+    onDismissP2pCalc: () -> Unit,
+    onDismissDockCityLangPicker: () -> Unit
+) {
+    val context = LocalContext.current
+
+    if (showPanorama360Dialog) {
+        HorizonPanoramaDialog(
+            cameraTrueAzimuthDeg = trueAzimuth,
+            cameraFovDeg = detectedCameraFovDeg ?: settings.fovDegrees,
+            markers = visibleCityMarkers,
+            celestialSnapshot = celestialSnapshot,
+            settings = settings,
+            nightRed = nightRed,
+            onTrackMarker = { marker ->
+                val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
+                }
+                onStatusMessage(
+                    AppStrings.pick(
+                        settings.appLanguage,
+                        "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
+                        "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                    )
+                )
+            },
+            onOpenInMaps = { marker ->
+                val uri = Uri.parse(
+                    "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
+                )
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            },
+            onDismiss = onDismissPanorama360
+        )
+    }
+
+    if (showRadarScopeDialog) {
+        RadarScopeDialog(
+            uiState = uiState,
+            markers = visibleCityMarkers,
+            settings = settings,
+            nightRed = nightRed,
+            onTrackMarker = { marker ->
+                val exists = settings.trackedCities.any { it.name.equals(marker.city.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + marker.city))
+                }
+                onStatusMessage(
+                    AppStrings.pick(
+                        settings.appLanguage,
+                        "Tracking ${marker.city.displayName(settings.cityNameLanguage)} with red line",
+                        "تم تتبع ${marker.city.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                    )
+                )
+            },
+            onOpenInMaps = { marker ->
+                val uri = Uri.parse(
+                    "geo:${marker.city.latitude},${marker.city.longitude}?q=${marker.city.latitude},${marker.city.longitude}(${Uri.encode(marker.city.displayName(settings.cityNameLanguage))})"
+                )
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            },
+            onDismiss = onDismissRadarScope
+        )
+    }
+
+    if (showCoordsHubDialog) {
+        CoordsHubDialog(
+            uiState = uiState,
+            settings = settings,
+            nightRed = nightRed,
+            onCopyText = { value ->
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("AR Ball Compass Coordinates", value))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Copied: $value", "تم النسخ: $value"))
+            },
+            onTrackParsedPoint = { city ->
+                onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Tracking ${city.name} with red line", "تم تتبع ${city.name} بالخط الأحمر"))
+            },
+            onSaveParsedWaypoint = { wp ->
+                onUpdateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}"))
+            },
+            onDismiss = onDismissCoordsHub
+        )
+    }
+
+    if (showTargetsBoardDialog) {
+        TargetsBoardDialog(
+            uiState = uiState,
+            settings = settings,
+            nightRed = nightRed,
+            onTrackCity = { city ->
+                val deduped = settings.trackedCities.filterNot { it.name.equals(city.name, ignoreCase = true) }
+                onUpdateSettings(settings.copy(trackedCities = listOf(city) + deduped))
+                onStatusMessage(
+                    AppStrings.pick(
+                        settings.appLanguage,
+                        "Active target: ${city.displayName(settings.cityNameLanguage)}",
+                        "الهدف النشط: ${city.displayName(settings.cityNameLanguage)}"
+                    )
+                )
+            },
+            onDismiss = onDismissTargetsBoard
+        )
+    }
+
+    if (showBezelCompassDialog) {
+        BezelCompassDialog(
+            uiState = uiState,
+            settings = settings,
+            nightRed = nightRed,
+            onDismiss = onDismissBezelCompass
+        )
+    }
+
+    if (showElevSpeedGraphDialog) {
+        ElevSpeedGraphDialog(
+            history = telemetryHistory,
+            settings = settings,
+            nightRed = nightRed,
+            onResetHistory = onResetTelemetryHistory,
+            onDismiss = onDismissElevSpeedGraph
+        )
+    }
+
+    if (showPeaksSkylineDialog) {
+        PeaksSkylineDialog(
+            uiState = uiState,
+            settings = settings,
+            nightRed = nightRed,
+            onTrackPeak = { peak ->
+                val exists = settings.trackedCities.any { it.name.equals(peak.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + peak))
+                }
+                onStatusMessage(
+                    AppStrings.pick(
+                        settings.appLanguage,
+                        "Tracking ${peak.displayName(settings.cityNameLanguage)} with red line",
+                        "تم تتبع ${peak.displayName(settings.cityNameLanguage)} بالخط الأحمر"
+                    )
+                )
+            },
+            onDismiss = onDismissPeaksSkyline
+        )
+    }
+
+    if (showProjectionDialog) {
+        ProjectionDialog(
+            uiState = uiState,
+            settings = settings,
+            appLang = settings.appLanguage,
+            nightRed = nightRed,
+            onSaveWaypoint = { wp ->
+                onUpdateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Saved pin: ${wp.name}", "تم حفظ النقطة: ${wp.name}"))
+            },
+            onTrackCity = { city ->
+                val exists = settings.trackedCities.any { it.name.equals(city.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                }
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Tracking ${city.name} on AR", "تم تتبع ${city.name} على الأفق"))
+            },
+            onDismiss = onDismissProjection
+        )
+    }
+
+    if (showFieldLogDialog) {
+        FieldLogDialog(
+            uiState = uiState,
+            settings = settings,
+            appLang = settings.appLanguage,
+            nightRed = nightRed,
+            onAddEntry = { entry ->
+                onUpdateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries + entry))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Logged: ${entry.title}", "تم تسجيل: ${entry.title}"))
+            },
+            onDeleteEntry = { id ->
+                onUpdateSettings(settings.copy(fieldLogEntries = settings.fieldLogEntries.filterNot { it.id == id }))
+            },
+            onTrackEntry = { entry ->
+                val target = CityLocation(
+                    name = entry.title,
+                    country = "Field Log",
+                    latitude = entry.latitude,
+                    longitude = entry.longitude,
+                    elevationMeters = entry.altitudeMeters.roundToInt()
+                )
+                val exists = settings.trackedCities.any { it.name.equals(target.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + target))
+                }
+                onDismissFieldLog()
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Tracking ${entry.title} on AR", "تم تتبع ${entry.title} على الأفق"))
+            },
+            onExportCsv = onExportFieldLogCsv,
+            recordingTargetId = recordingTargetId,
+            playingAudioPath = playingAudioPath,
+            onAttachPhotoToEntry = onAttachPhotoToEntry,
+            onViewPhoto = onViewPhoto,
+            onToggleRecordAudioForEntry = onToggleRecordAudioForEntry,
+            onTogglePlayAudio = onTogglePlayAudio,
+            onDismiss = onDismissFieldLog
+        )
+    }
+
+    if (showP2pCalcDialog) {
+        PointToPointCalcDialog(
+            uiState = uiState,
+            settings = settings,
+            nightRed = nightRed,
+            appLang = settings.appLanguage,
+            onSaveMidpointWaypoint = { wp ->
+                onUpdateSettings(settings.copy(customWaypoints = settings.customWaypoints + wp))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Saved midpoint: ${wp.name}", "تم حفظ نقطة المنتصف: ${wp.name}"))
+            },
+            onTrackMidpoint = { city ->
+                val exists = settings.trackedCities.any { it.name.equals(city.name, ignoreCase = true) }
+                if (!exists) {
+                    onUpdateSettings(settings.copy(trackedCities = settings.trackedCities + city))
+                }
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Tracking ${city.name} on AR", "تم تتبع ${city.name} على الأفق"))
+            },
+            onCopySummary = { text ->
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Point-to-Point", text))
+                onStatusMessage(AppStrings.pick(settings.appLanguage, "Copied distance & midpoint", "تم نسخ المسافة والاتجاه ونقطة المنتصف"))
+            },
+            onDismiss = onDismissP2pCalc
+        )
+    }
+
+    previewPhotoPath?.let { path ->
+        FullScreenPhotoPreviewDialog(
+            photoPath = path,
+            onDismiss = onDismissPhotoPreview
+        )
+    }
+
+    if (showDockCityLangPicker) {
+        LanguagePickerDialog(
+            title = AppStrings.pick(settings.appLanguage, "City & Place Names Language (30)", "لغة أسماء المدن والمناطق (30 لغة)"),
+            items = CityNameLanguage.entries.map { Triple(it.isoCode, it.nativeLabel, it.displayName) },
+            selectedIsoCode = settings.cityNameLanguage.isoCode,
+            appLang = settings.appLanguage,
+            nightRed = nightRed,
+            onSelectIso = { iso ->
+                CityNameLanguage.entries.firstOrNull { it.isoCode == iso }?.let { chosen ->
+                    onUpdateSettings(settings.copy(cityNameLanguage = chosen))
+                    onStatusMessage("${chosen.nativeLabel} (${chosen.displayName})")
+                }
+            },
+            onDismiss = onDismissDockCityLangPicker
+        )
     }
 }

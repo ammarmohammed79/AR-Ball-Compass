@@ -425,6 +425,12 @@ fun FieldLogDialog(
     onDeleteEntry: (String) -> Unit,
     onTrackEntry: (FieldLogEntry) -> Unit,
     onExportCsv: () -> Unit,
+    recordingTargetId: String? = null,
+    playingAudioPath: String? = null,
+    onAttachPhotoToEntry: (String) -> Unit = {},
+    onViewPhoto: (String) -> Unit = {},
+    onToggleRecordAudioForEntry: (String) -> Unit = {},
+    onTogglePlayAudio: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val bg = if (nightRed) NightRedSurface else LightSurfaceWhite
@@ -464,7 +470,7 @@ fun FieldLogDialog(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        AppStrings.pick(appLang, "Capture bearing, slope, GPS & pressure readings • Export CSV", "سجّل الزاوية والميل والموقع والضغط وصدّرها بصيغة CSV"),
+                        AppStrings.pick(appLang, "Capture bearing, slope, GPS, photo & voice note • Export CSV", "سجّل الزاوية والميل والموقع مع صورة وصوت وصدّرها CSV"),
                         color = muted,
                         fontSize = 11.sp
                     )
@@ -586,7 +592,7 @@ fun FieldLogDialog(
                                 .background(softBg)
                                 .border(1.dp, border, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 11.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -629,6 +635,19 @@ fun FieldLogDialog(
                             if (entry.note.isNotBlank()) {
                                 Text(entry.note, color = ink, fontSize = 11.sp)
                             }
+                            // #9 Photo & Voice Note attachment controls
+                            MediaAttachmentRow(
+                                photoPath = entry.photoPath,
+                                audioPath = entry.audioPath,
+                                isRecordingThis = recordingTargetId == "log:${entry.id}",
+                                isPlayingThis = entry.audioPath != null && playingAudioPath == entry.audioPath,
+                                nightRed = nightRed,
+                                appLang = appLang,
+                                onAttachPhoto = { onAttachPhotoToEntry(entry.id) },
+                                onViewPhoto = onViewPhoto,
+                                onToggleRecordAudio = { onToggleRecordAudioForEntry(entry.id) },
+                                onTogglePlayAudio = onTogglePlayAudio
+                            )
                         }
                     }
                 }

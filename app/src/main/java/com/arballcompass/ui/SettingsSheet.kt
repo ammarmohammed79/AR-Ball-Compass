@@ -142,6 +142,12 @@ fun SettingsSheet(
     onImportGpxKml: () -> Unit,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    recordingTargetId: String? = null,
+    playingAudioPath: String? = null,
+    onAttachPhotoToWaypoint: (String) -> Unit = {},
+    onViewPhoto: (String) -> Unit = {},
+    onToggleRecordAudioForWaypoint: (String) -> Unit = {},
+    onTogglePlayAudio: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1119,43 +1125,27 @@ fun SettingsSheet(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     settings.customWaypoints.forEach { wp ->
-                        val summary = if (location.hasFix) {
-                            val dist = GeoMath.distanceKm(location.latitude, location.longitude, wp.latitude, wp.longitude)
-                            val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, wp.latitude, wp.longitude)
-                            "${GeoMath.formatHeading(bearing, settings.angleUnit)}  •  ${GeoMath.formatDistance(dist, settings.distanceUnit)}"
-                        } else {
-                            String.format(Locale.US, "%.4f°, %.4f°", wp.latitude, wp.longitude)
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (nightRed) cardSoft else Color(0xFFEEF2FF))
-                                .border(1.dp, if (nightRed) NightRedBorder else Color(0xFFC7D2FE), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(17.dp))
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(wp.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text(summary, color = Color(0xFF4338CA), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                                }
+                        SavedWaypointMediaCard(
+                            wp = wp,
+                            settings = settings,
+                            location = location,
+                            nightRed = nightRed,
+                            cardSoft = cardSoft,
+                            ink = ink,
+                            inkSub = inkSub,
+                            appLang = appLang,
+                            recordingTargetId = recordingTargetId,
+                            playingAudioPath = playingAudioPath,
+                            onAttachPhoto = { onAttachPhotoToWaypoint(wp.id) },
+                            onViewPhoto = onViewPhoto,
+                            onToggleRecordAudio = { onToggleRecordAudioForWaypoint(wp.id) },
+                            onTogglePlayAudio = onTogglePlayAudio,
+                            onRemove = {
+                                onSettingsChanged(
+                                    settings.copy(customWaypoints = settings.customWaypoints.filterNot { it.id == wp.id })
+                                )
                             }
-                            IconButton(
-                                onClick = {
-                                    onSettingsChanged(
-                                        settings.copy(customWaypoints = settings.customWaypoints.filterNot { it.id == wp.id })
-                                    )
-                                },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove ${wp.name}", tint = inkSub, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -2627,6 +2617,75 @@ private fun QuickDockDesignStyleSection(
                 }
             }
         }
+
+        // #1 Bottom Action Bar Style Selector (B1–B4)
+        Spacer(modifier = Modifier.height(M3Grid.Space4))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsSectionHeader(
+                AppStrings.pick(appLang, "BOTTOM ACTION BAR STYLE", "تصميم الشريط السفلي"),
+                accent
+            )
+            Text(
+                text = "${settings.bottomBarStyle.code} • ${if (appLang == AppLanguage.ARABIC) settings.bottomBarStyle.arabicName else settings.bottomBarStyle.displayName}",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        com.arballcompass.model.BottomBarStyle.entries.chunked(2).forEach { rowBarStyles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8)
+            ) {
+                rowBarStyles.forEach { bStyle ->
+                    val selected = settings.bottomBarStyle == bStyle
+                    val tileRadius = rememberExpressiveMorphRadius(
+                        active = selected,
+                        inactiveDp = 20.dp,
+                        activeDp = if (m3.concentricCorners) 14.dp else 12.dp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(tileRadius))
+                            .background(if (selected) accent else surfaceContainer)
+                            .clickable {
+                                m3.performTapHaptic(hostView)
+                                onSettingsChanged(settings.copy(bottomBarStyle = bStyle))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) Color.White.copy(alpha = 0.22f) else accent.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = bStyle.code,
+                                color = if (selected) Color.White else accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Text(
+                            text = if (appLang == AppLanguage.ARABIC) bStyle.arabicName else bStyle.displayName,
+                            color = if (selected) Color.White else ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
     HorizontalDivider(color = dividerColor)
 }
@@ -2740,5 +2799,121 @@ private fun ExpressiveDesignOptionsSection(
         onCheckedChange = { onSettingsChanged(settings.copy(microHapticsEnabled = it)) }
     )
 
+    // #3 & #8 Smart Sensors & Eyes-Free Steering
     HorizontalDivider(color = dividerColor)
+    SettingsSectionHeader(
+        AppStrings.pick(appLang, "SMART SENSORS & STEERING", "المستشعرات الذكية والتوجيه"),
+        accent
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Eyes-Free Haptic Steering", "التوجيه بالاهتزاز بدون النظر للشاشة"),
+        subtitle = AppStrings.pick(appLang, "1 pulse = Left, 2 pulses = Right, soft tick = On-Course toward active target", "نبضة واحدة يسار، نبضتان يمين، ونبضة ناعمة عند استقامة المسار نحو الهدف"),
+        checked = settings.hapticSteeringEnabled,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(hapticSteeringEnabled = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Auto Night-Vision Red (Lux Sensor)", "التبديل التلقائي للرؤية الليلية (حساس الضوء)"),
+        subtitle = AppStrings.pick(appLang, "Automatically switches to Night-Vision Red in darkness and back to Light in daylight", "يتحول تلقائياً إلى الوضع الليلي الأحمر في الظلام ويعود للفاتح نهاراً"),
+        checked = settings.autoNightVisionLuxEnabled,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(autoNightVisionLuxEnabled = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Show Ambient Light Lux Badge", "إظهار مقياس شدة الإضاءة (Lux)"),
+        subtitle = AppStrings.pick(appLang, "Displays live light sensor reading (lx) & scene brightness on the HUD", "يعرض قراءة حساس الإضاءة المحيطة مباشرة على شاشة البوصلة"),
+        checked = settings.showLuxBadge,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(showLuxBadge = it)) }
+    )
+
+    if (settings.autoNightVisionLuxEnabled) {
+        SettingsSliderRow(
+            title = AppStrings.pick(appLang, "Dark Switch Threshold", "عتبة التبديل للظلام"),
+            valueLabel = "${settings.luxNightThreshold.roundToInt()} lx",
+            value = settings.luxNightThreshold,
+            valueRange = 2f..30f,
+            ink = ink,
+            onValueChange = { onSettingsChanged(settings.copy(luxNightThreshold = it)) }
+        )
+    }
+
+    HorizontalDivider(color = dividerColor)
+}
+
+@Composable
+private fun SavedWaypointMediaCard(
+    wp: CustomWaypoint,
+    settings: CompassSettings,
+    location: LocationInfo,
+    nightRed: Boolean,
+    cardSoft: Color,
+    ink: Color,
+    inkSub: Color,
+    appLang: AppLanguage,
+    recordingTargetId: String?,
+    playingAudioPath: String?,
+    onAttachPhoto: () -> Unit,
+    onViewPhoto: (String) -> Unit,
+    onToggleRecordAudio: () -> Unit,
+    onTogglePlayAudio: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    val summary = if (location.hasFix) {
+        val dist = GeoMath.distanceKm(location.latitude, location.longitude, wp.latitude, wp.longitude)
+        val bearing = GeoMath.initialBearingDeg(location.latitude, location.longitude, wp.latitude, wp.longitude)
+        "${GeoMath.formatHeading(bearing, settings.angleUnit)}  •  ${GeoMath.formatDistance(dist, settings.distanceUnit)}"
+    } else {
+        String.format(Locale.US, "%.4f°, %.4f°", wp.latitude, wp.longitude)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (nightRed) cardSoft else Color(0xFFEEF2FF))
+            .border(1.dp, if (nightRed) NightRedBorder else Color(0xFFC7D2FE), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(wp.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(summary, color = Color(0xFF4338CA), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Remove ${wp.name}", tint = inkSub, modifier = Modifier.size(18.dp))
+            }
+        }
+        // #9 Photo & Voice Note attachments on each Saved Waypoint
+        MediaAttachmentRow(
+            photoPath = wp.photoPath,
+            audioPath = wp.audioPath,
+            isRecordingThis = recordingTargetId == "wp:${wp.id}",
+            isPlayingThis = wp.audioPath != null && playingAudioPath == wp.audioPath,
+            nightRed = nightRed,
+            appLang = appLang,
+            onAttachPhoto = onAttachPhoto,
+            onViewPhoto = onViewPhoto,
+            onToggleRecordAudio = onToggleRecordAudio,
+            onTogglePlayAudio = onTogglePlayAudio
+        )
+    }
 }

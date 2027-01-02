@@ -103,7 +103,9 @@ data class CustomWaypoint(
     val latitude: Double,
     val longitude: Double,
     val altitudeMeters: Double = 0.0,
-    val category: WaypointCategory = WaypointCategory.GENERAL
+    val category: WaypointCategory = WaypointCategory.GENERAL,
+    val photoPath: String? = null,
+    val audioPath: String? = null
 )
 
 data class RouteStop(

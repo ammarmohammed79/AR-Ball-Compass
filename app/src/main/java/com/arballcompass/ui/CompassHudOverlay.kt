@@ -457,6 +457,33 @@ fun CompassHudOverlay(
                         )
                     }
 
+                    // #8 Live Ambient Light Lux Badge & Auto Night-Vision Red status
+                    if ((settings.showLuxBadge || settings.autoNightVisionLuxEnabled) && uiState.ambientLux != null) {
+                        val luxVal = uiState.ambientLux
+                        val level = com.arballcompass.geo.V230ProMath.classifyAmbientLight(luxVal)
+                        val levelName = if (appLang == com.arballcompass.model.AppLanguage.ARABIC) level.arabicName else level.displayName
+                        CompactTopBadge(
+                            icon = Icons.Rounded.Brightness6,
+                            text = "${luxVal.roundToInt()} lx • $levelName",
+                            tint = if (settings.autoNightVisionLuxEnabled) accent else com.arballcompass.ui.theme.InkSecondary,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = dockV160.onToggleLuxAutoNight
+                        )
+                    }
+
+                    // #3 Eyes-Free Haptic Steering active badge
+                    if (settings.hapticSteeringEnabled) {
+                        CompactTopBadge(
+                            icon = Icons.Rounded.Explore,
+                            text = dockV160.hapticSteeringSummary ?: AppStrings.pick(appLang, "Haptic Steer ON", "توجيه اهتزازي نشط"),
+                            tint = GpsGreen,
+                            nightRed = nightRed,
+                            highContrast = highContrast,
+                            onClick = dockV160.onToggleHapticSteering
+                        )
+                    }
+
                     if (courseDriftState != null) {
                         CourseLockBanner(
                             driftState = courseDriftState,
@@ -1177,8 +1204,58 @@ fun CompassHudOverlay(
                     active = false,
                     activeColor = if (nightRed) NightRedInk else accent,
                     onClick = onCaptureArPhoto
+                ),
+                // v2.3.0 Pro Field & Navigation Suite (#3, #6, #8, #10)
+                QuickDockItemSpec(
+                    tool = QuickTool.HAPTIC_STEER,
+                    icon = Icons.Rounded.Explore,
+                    label = AppStrings.pick(appLang, "Steer", "اهتزاز"),
+                    active = settings.hapticSteeringEnabled,
+                    activeColor = if (nightRed) NightRedInk else GpsGreen,
+                    onClick = dockV160.onToggleHapticSteering
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.GHOST_PHOTO,
+                    icon = Icons.Rounded.Layers,
+                    label = AppStrings.pick(appLang, "Ghost", "شبح"),
+                    active = dockV160.showGhostPanel || dockV160.activeGhost != null,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF7C3AED),
+                    onClick = dockV160.onToggleGhostPanel
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.LUX_AUTO_NIGHT,
+                    icon = Icons.Rounded.Brightness6,
+                    label = uiState.ambientLux?.let { "${it.roundToInt()}lx" } ?: AppStrings.pick(appLang, "Auto N", "ليلي"),
+                    active = settings.autoNightVisionLuxEnabled,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFFD97706),
+                    onClick = dockV160.onToggleLuxAutoNight
+                ),
+                QuickDockItemSpec(
+                    tool = QuickTool.P2P_CALC,
+                    icon = Icons.Rounded.Straighten,
+                    label = AppStrings.pick(appLang, "A↔B", "نقطتين"),
+                    active = false,
+                    activeColor = if (nightRed) NightRedInk else accent,
+                    onClick = dockV160.onOpenP2pCalc
                 )
             ).filter { it.tool in enabledTools && it.visible }
+
+            // #6 Floating AR Ghost Photo Alignment Controls Panel
+            if (dockV160.showGhostPanel) {
+                GhostPhotoControlPanel(
+                    ghostReferences = settings.ghostReferences,
+                    activeGhost = dockV160.activeGhost,
+                    opacity = dockV160.ghostOpacity,
+                    nightRed = nightRed,
+                    appLang = appLang,
+                    onOpacityChange = dockV160.onGhostOpacityChanged,
+                    onCaptureReference = dockV160.onCaptureGhostReference,
+                    onSelectGhost = dockV160.onSelectGhostReference,
+                    onDeleteGhost = dockV160.onDeleteGhostReference,
+                    onCaptureAlignedAfter = onCaptureArPhoto,
+                    onClose = dockV160.onToggleGhostPanel
+                )
+            }
 
             val barSpecs = if (settings.compactDockWithMore) {
                 val byTool = allDockSpecs.associateBy { it.tool }
@@ -1210,10 +1287,14 @@ fun CompassHudOverlay(
                     pinnedTools = settings.pinnedQuickTools,
                     compactDockWithMore = settings.compactDockWithMore,
                     dockStyle = settings.dockStyle,
+                    bottomBarStyle = settings.bottomBarStyle,
                     nightRed = nightRed,
                     appLang = appLang,
                     onSelectDockStyle = { chosen ->
                         dockV160.onSettingsChanged(settings.copy(dockStyle = chosen))
+                    },
+                    onSelectBottomBarStyle = { chosen ->
+                        dockV160.onSettingsChanged(settings.copy(bottomBarStyle = chosen))
                     },
                     onTogglePin = dockV160.onTogglePinTool,
                     onToggleCompactMode = dockV160.onToggleCompactDock,
@@ -1221,61 +1302,19 @@ fun CompassHudOverlay(
                 )
             }
 
-            // Primary Bottom Action Row (#7 M3 Expressive Solid Roles + #13 Thumb-Zone Ergonomics)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (m3.edgeToEdgeThumbZone) M3Grid.Space4 else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LightHudControlButton(
-                    icon = if (isLiveCamera) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                    label = if (settings.arCameraEnabled) {
-                        AppStrings.pick(appLang, "AR Camera", "كاميرا AR")
-                    } else if (nightRed) {
-                        AppStrings.pick(appLang, "Night Sky", "سماء ليلية")
-                    } else {
-                        AppStrings.pick(appLang, "Digital Sky", "سماء رقمية")
-                    },
-                    highlighted = isLiveCamera,
-                    isPrimarySolid = false,
-                    accentColor = if (nightRed) NightRedInk else accent,
-                    nightRed = nightRed,
-                    onClick = {
-                        if (!hasCameraPermission && !settings.arCameraEnabled) {
-                            onRequestPermissions()
-                        } else {
-                            onToggleArCamera()
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                val needsCalib = uiState.accuracy == SensorAccuracy.LOW ||
-                    uiState.accuracy == SensorAccuracy.UNRELIABLE
-                if (!m3.progressiveDisclosure || needsCalib) {
-                    LightHudControlButton(
-                        icon = Icons.Rounded.Tune,
-                        label = AppStrings.pick(appLang, "Calibrate", "معايرة"),
-                        highlighted = needsCalib,
-                        isPrimarySolid = false,
-                        accentColor = if (nightRed) NightRedInk else WarnAmber,
-                        nightRed = nightRed,
-                        onClick = onOpenCalibration
-                    )
-                }
-
-                LightHudControlButton(
-                    icon = Icons.Rounded.Settings,
-                    label = AppStrings.pick(appLang, "Settings", "الإعدادات"),
-                    highlighted = true,
-                    isPrimarySolid = true,
-                    accentColor = if (nightRed) NightRedInk else accent,
-                    nightRed = nightRed,
-                    onClick = onOpenSettings
-                )
-            }
+            // #1 Selectable Bottom Action Bar Styles (B1–B4)
+            BottomActionStyledBar(
+                uiState = uiState,
+                settings = settings,
+                isLiveCamera = isLiveCamera,
+                hasCameraPermission = hasCameraPermission,
+                nightRed = nightRed,
+                appLang = appLang,
+                onRequestPermissions = onRequestPermissions,
+                onToggleArCamera = onToggleArCamera,
+                onOpenCalibration = onOpenCalibration,
+                onOpenSettings = onOpenSettings
+            )
         }
     }
 }
@@ -1811,7 +1850,7 @@ private fun HudInlineNotice(
 }
 
 @Composable
-private fun LightHudControlButton(
+internal fun LightHudControlButton(
     icon: ImageVector,
     label: String,
     highlighted: Boolean,

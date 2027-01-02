@@ -115,6 +115,11 @@ object CompassBackupSerializer {
         fieldBool(sb, "edgeToEdgeThumbZone", settings.edgeToEdgeThumbZone, true)
         fieldBool(sb, "microHapticsEnabled", settings.microHapticsEnabled, true)
         field(sb, "dockStyle", settings.dockStyle.name, true)
+        field(sb, "bottomBarStyle", settings.bottomBarStyle.name, true)
+        fieldBool(sb, "hapticSteeringEnabled", settings.hapticSteeringEnabled, true)
+        fieldBool(sb, "autoNightVisionLuxEnabled", settings.autoNightVisionLuxEnabled, true)
+        fieldBool(sb, "showLuxBadge", settings.showLuxBadge, true)
+        fieldFloat(sb, "luxNightThreshold", settings.luxNightThreshold, true)
         fieldStringArray(sb, "enabledQuickTools", settings.enabledQuickTools.map { it.name }, true)
         fieldStringArray(sb, "pinnedQuickTools", settings.pinnedQuickTools.map { it.name }, true)
 
@@ -376,7 +381,12 @@ object CompassBackupSerializer {
             progressiveDisclosureMode = bool("progressiveDisclosureMode", fallback.progressiveDisclosureMode),
             edgeToEdgeThumbZone = bool("edgeToEdgeThumbZone", fallback.edgeToEdgeThumbZone),
             microHapticsEnabled = bool("microHapticsEnabled", fallback.microHapticsEnabled),
-            dockStyle = enumVal("dockStyle", fallback.dockStyle, com.arballcompass.model.DockStyle::valueOf)
+            dockStyle = enumVal("dockStyle", fallback.dockStyle, com.arballcompass.model.DockStyle::valueOf),
+            bottomBarStyle = enumVal("bottomBarStyle", fallback.bottomBarStyle, com.arballcompass.model.BottomBarStyle::valueOf),
+            hapticSteeringEnabled = bool("hapticSteeringEnabled", fallback.hapticSteeringEnabled),
+            autoNightVisionLuxEnabled = bool("autoNightVisionLuxEnabled", fallback.autoNightVisionLuxEnabled),
+            showLuxBadge = bool("showLuxBadge", fallback.showLuxBadge),
+            luxNightThreshold = num("luxNightThreshold", fallback.luxNightThreshold.toDouble()).toFloat().coerceIn(1f, 50f)
         )
 
         RestoreSummary(

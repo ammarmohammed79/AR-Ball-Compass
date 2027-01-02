@@ -152,6 +152,19 @@ data class QuickDockV160Controller(
     val onToggleAimLoupe: () -> Unit = {},
     val onToggleProximityAlert: () -> Unit = {},
     val onEnterCleanHud: () -> Unit = {},
+    // v2.3.0 callbacks & state (#1, #3, #6, #8, #10)
+    val showGhostPanel: Boolean = false,
+    val activeGhost: com.arballcompass.model.GhostReference? = null,
+    val ghostOpacity: Float = 0.42f,
+    val hapticSteeringSummary: String? = null,
+    val onToggleHapticSteering: () -> Unit = {},
+    val onToggleGhostPanel: () -> Unit = {},
+    val onGhostOpacityChanged: (Float) -> Unit = {},
+    val onCaptureGhostReference: () -> Unit = {},
+    val onSelectGhostReference: (com.arballcompass.model.GhostReference?) -> Unit = {},
+    val onDeleteGhostReference: (String) -> Unit = {},
+    val onToggleLuxAutoNight: () -> Unit = {},
+    val onOpenP2pCalc: () -> Unit = {},
     val onSelectCustomProfile: (com.arballcompass.model.CustomProfile) -> Unit = {},
     val onSaveCustomProfile: (String) -> Unit = {},
     val onDeleteCustomProfile: (String) -> Unit = {},
@@ -187,9 +200,11 @@ fun QuickDockMoreSheet(
     pinnedTools: Set<QuickTool>,
     compactDockWithMore: Boolean,
     dockStyle: com.arballcompass.model.DockStyle = com.arballcompass.model.DockStyle.SPLIT_ISLAND,
+    bottomBarStyle: com.arballcompass.model.BottomBarStyle = com.arballcompass.model.BottomBarStyle.CLASSIC_FULL,
     nightRed: Boolean,
     appLang: AppLanguage,
     onSelectDockStyle: (com.arballcompass.model.DockStyle) -> Unit = {},
+    onSelectBottomBarStyle: (com.arballcompass.model.BottomBarStyle) -> Unit = {},
     onTogglePin: (QuickTool) -> Unit,
     onToggleCompactMode: () -> Unit,
     onDismiss: () -> Unit
@@ -321,6 +336,44 @@ fun QuickDockMoreSheet(
                                 color = if (selected) Color.White else ink,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Live 1-tap Bottom Action Bar Style Switcher (B1–B4)
+                Text(
+                    text = AppStrings.pick(appLang, "Bottom Bar (${bottomBarStyle.code} • ${bottomBarStyle.displayName})", "الشريط السفلي (${bottomBarStyle.code} • ${bottomBarStyle.arabicName})"),
+                    color = inkSub,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.arballcompass.model.BottomBarStyle.entries.forEach { bStyle ->
+                        val sel = bStyle == bottomBarStyle
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(if (sel) 10.dp else 18.dp))
+                                .background(if (sel) accent else cardSoft)
+                                .border(
+                                    width = if (sel) 1.5.dp else 1.dp,
+                                    color = if (sel) accent else border,
+                                    shape = RoundedCornerShape(if (sel) 10.dp else 18.dp)
+                                )
+                                .clickable { onSelectBottomBarStyle(bStyle) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${bStyle.code} ${if (appLang == AppLanguage.ARABIC) bStyle.arabicName else bStyle.displayName}",
+                                color = if (sel) Color.White else ink,
+                                fontSize = 11.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
                         }

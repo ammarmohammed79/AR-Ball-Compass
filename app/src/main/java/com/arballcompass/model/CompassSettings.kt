@@ -155,7 +155,12 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     FIELD_LOG("Field Log", "دفتر الميدان"),
     AR_LOUPE("Aim Loupe", "عدسة تصويب"),
     PROXIMITY_ALERT("Geo Alert", "تنبيه اقتراب"),
-    CLEAN_HUD("Clean AR", "شاشة صافية");
+    CLEAN_HUD("Clean AR", "شاشة صافية"),
+    // v2.3.0 Pro Field & Navigation Suite (#1, #3, #6, #8, #9, #10)
+    HAPTIC_STEER("Haptic Steer", "توجيه اهتزازي"),
+    GHOST_PHOTO("Ghost Align", "شبح الصور"),
+    LUX_AUTO_NIGHT("Auto Night", "ليلي تلقائي"),
+    P2P_CALC("A↔B Calc", "حاسبة نقطتين");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
@@ -314,7 +319,9 @@ data class FieldLogEntry(
     val headingDeg: Float,
     val pitchDeg: Float,
     val rollDeg: Float,
-    val pressureHpa: Float? = null
+    val pressureHpa: Float? = null,
+    val photoPath: String? = null,
+    val audioPath: String? = null
 )
 
 enum class DockStyle(
@@ -333,6 +340,29 @@ enum class DockStyle(
     ELEVATED_DECK("D9", "Elevated Deck", "بلاطات بارزة"),
     EXPANDABLE_TRAY("D10", "Expandable Tray", "صينية منسدلة")
 }
+
+enum class BottomBarStyle(
+    val code: String,
+    val displayName: String,
+    val arabicName: String
+) {
+    CLASSIC_FULL("B1", "Classic Full", "كلاسيكي كامل"),
+    UNIFIED_PILL("B2", "Unified Pill", "كبسولة موحّدة"),
+    COMPACT_ICONS("B3", "Compact Icons", "أيقونات مصغّرة"),
+    FLOATING_FABS("B4", "Floating Trio", "أزرار عائمة")
+}
+
+data class GhostReference(
+    val id: String,
+    val name: String,
+    val filePath: String,
+    val azimuthDeg: Float,
+    val pitchDeg: Float,
+    val zoomRatio: Float = 1f,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val timestampMs: Long = System.currentTimeMillis()
+)
 
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
@@ -412,5 +442,12 @@ data class CompassSettings(
     val edgeToEdgeThumbZone: Boolean = true,
     val microHapticsEnabled: Boolean = true,
     // v2.2.0 Selectable Quick Dock Design Styles (D1–D10)
-    val dockStyle: DockStyle = DockStyle.SPLIT_ISLAND
+    val dockStyle: DockStyle = DockStyle.SPLIT_ISLAND,
+    // v2.3.0 Bottom Bar Styles (#1), Haptic Steering (#3), Ghost Refs (#6), Lux Auto Night (#8)
+    val bottomBarStyle: BottomBarStyle = BottomBarStyle.CLASSIC_FULL,
+    val hapticSteeringEnabled: Boolean = false,
+    val autoNightVisionLuxEnabled: Boolean = false,
+    val showLuxBadge: Boolean = false,
+    val luxNightThreshold: Float = 8f,
+    val ghostReferences: List<GhostReference> = emptyList()
 )

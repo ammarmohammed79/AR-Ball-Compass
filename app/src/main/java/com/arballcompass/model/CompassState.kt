@@ -31,6 +31,8 @@ data class OrientationSnapshot(
     val magneticFieldMicroTesla: Float = 0f,
     val pressureHpa: Float? = null,
     val hasBarometer: Boolean = false,
+    val ambientLux: Float? = null,
+    val hasLightSensor: Boolean = false,
     val accuracy: SensorAccuracy = SensorAccuracy.MEDIUM,
     val rotationMatrixRowMajor: FloatArray = floatArrayOf(
         1f, 0f, 0f, 0f,
@@ -48,6 +50,8 @@ data class OrientationSnapshot(
             magneticFieldMicroTesla == other.magneticFieldMicroTesla &&
             pressureHpa == other.pressureHpa &&
             hasBarometer == other.hasBarometer &&
+            ambientLux == other.ambientLux &&
+            hasLightSensor == other.hasLightSensor &&
             accuracy == other.accuracy &&
             rotationMatrixRowMajor.contentEquals(other.rotationMatrixRowMajor)
     }
@@ -59,6 +63,8 @@ data class OrientationSnapshot(
         result = 31 * result + magneticFieldMicroTesla.hashCode()
         result = 31 * result + (pressureHpa?.hashCode() ?: 0)
         result = 31 * result + hasBarometer.hashCode()
+        result = 31 * result + (ambientLux?.hashCode() ?: 0)
+        result = 31 * result + hasLightSensor.hashCode()
         result = 31 * result + accuracy.hashCode()
         result = 31 * result + rotationMatrixRowMajor.contentHashCode()
         return result
@@ -80,6 +86,8 @@ data class CompassUiState(
     val emfStatus: EmfStatus = EmfStatus.NORMAL,
     val pressureHpa: Float? = null,
     val hasBarometer: Boolean = false,
+    val ambientLux: Float? = null,
+    val hasLightSensor: Boolean = false,
     val cardinalDirection: String = "N",
     val accuracy: SensorAccuracy = SensorAccuracy.MEDIUM,
     val location: LocationInfo = LocationInfo(),

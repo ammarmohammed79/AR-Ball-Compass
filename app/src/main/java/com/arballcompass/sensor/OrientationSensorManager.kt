@@ -23,11 +23,13 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private val accelerometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     private val magnetometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
     private val pressureSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+    private val lightSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
 
     private val useRotationVector: Boolean = rotationVectorSensor != null
     val hasSensorSupport: Boolean =
         useRotationVector || (accelerometerSensor != null && magnetometerSensor != null)
     val hasBarometer: Boolean = pressureSensor != null
+    val hasLightSensor: Boolean = lightSensor != null
 
     @Volatile
     var smoothingFactor: Float = 0.22f
@@ -36,6 +38,7 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private var currentAccuracy: SensorAccuracy = SensorAccuracy.MEDIUM
     private var smoothedMagneticFieldUt: Float = 0f
     private var smoothedPressureHpa: Float? = null
+    private var smoothedAmbientLux: Float? = null
     private var lastPressureRecordMs: Long = 0L
 
     // Fallback buffers for accelerometer + magnetometer devices
@@ -45,7 +48,9 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     private var hasMag = false
     private val fallbackMatrix = FloatArray(9)
 
-    private val _orientation = MutableStateFlow(OrientationSnapshot(hasBarometer = hasBarometer))
+    private val _orientation = MutableStateFlow(
+        OrientationSnapshot(hasBarometer = hasBarometer, hasLightSensor = hasLightSensor)
+    )
     val orientation: StateFlow<OrientationSnapshot> = _orientation.asStateFlow()
 
     private val _pressureHistory = MutableStateFlow<List<V180ProMath.PressureSample>>(emptyList())
@@ -57,6 +62,9 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
 
     fun start() {
         pressureSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+        }
+        lightSensor?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
         if (!hasSensorSupport) return
@@ -86,6 +94,20 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_LIGHT) {
+            val rawLux = event.values.firstOrNull() ?: return
+            if (rawLux >= 0f && !rawLux.isNaN() && !rawLux.isInfinite()) {
+                val prevLux = smoothedAmbientLux
+                val nextLux = if (prevLux == null) rawLux else prevLux + (rawLux - prevLux) * 0.25f
+                smoothedAmbientLux = nextLux
+                _orientation.value = _orientation.value.copy(
+                    ambientLux = nextLux,
+                    hasLightSensor = true
+                )
+            }
+            return
+        }
+
         if (event.sensor.type == Sensor.TYPE_PRESSURE) {
             val rawHpa = event.values.firstOrNull() ?: return
             if (rawHpa in 300f..1150f) {
@@ -167,6 +189,8 @@ class OrientationSensorManager(context: Context) : SensorEventListener {
             magneticFieldMicroTesla = smoothedMagneticFieldUt,
             pressureHpa = smoothedPressureHpa,
             hasBarometer = hasBarometer,
+            ambientLux = smoothedAmbientLux,
+            hasLightSensor = hasLightSensor,
             accuracy = currentAccuracy,
             rotationMatrixRowMajor = rowMajorMatrix
         )

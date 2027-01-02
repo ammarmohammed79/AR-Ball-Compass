@@ -621,6 +621,28 @@ object AppLocalization {
             "th" to "ตัวเลือกการออกแบบ", "nl" to "ONTWERPOPTIES", "pl" to "OPCJE WYGLĄDU",
             "uk" to "ПАРАМЕТРИ ДИЗАЙНУ", "el" to "ΕΠΙΛΟΓΕΣ ΣΧΕΔΙΑΣΗΣ", "sv" to "DESIGNALTERNATIV",
             "ro" to "OPȚIUNI DE DESIGN", "cs" to "MOŽNOSTI DESIGNU", "sw" to "CHAGUO ZA MUUNDO"
+        ),
+        "BOTTOM ACTION BAR STYLE" to mapOf(
+            "ckb" to "دیزاینی شریتی خوارەوە", "tr" to "ALT ÇUBUK TASARIMI", "fa" to "طراحی نوار پایین",
+            "fr" to "STYLE DE LA BARRE INFÉRIEURE", "es" to "ESTILO DE BARRA INFERIOR", "de" to "UNTERE LEISTE STIL",
+            "it" to "STILE BARRA INFERIORE", "pt" to "ESTILO DA BARRA INFERIOR", "ru" to "СТИЛЬ НИЖНЕЙ ПАНЕЛИ",
+            "zh" to "底部操作栏样式", "zh-TW" to "底部操作列樣式", "ja" to "下部バーのスタイル", "ko" to "하단 작업 표시줄 스타일",
+            "hi" to "बॉटम बार शैली", "ur" to "نچلی بار کا اسٹائل", "bn" to "বটম বার স্টাইল",
+            "id" to "GAYA BILAH BAWAH", "ms" to "GAYA BAR BAWAH", "vi" to "KIỂU THANH DƯỚI",
+            "th" to "รูปแบบแถบด้านล่าง", "nl" to "ONDERBALKSTIJL", "pl" to "STYL DOLNEGO PASKA",
+            "uk" to "СТИЛЬ НИЖНЬОЇ ПАНЕЛІ", "el" to "ΣΤΥΛ ΚΑΤΩ ΓΡΑΜΜΗΣ", "sv" to "STIL FÖR NEDRE FÄLT",
+            "ro" to "STIL BARĂ INFERIOARĂ", "cs" to "STYL SPODNÍ LIŠTY", "sw" to "MTINDO WA UPAU WA CHINI"
+        ),
+        "SMART SENSORS & STEERING" to mapOf(
+            "ckb" to "هەستەوەرە زیرەکەکان و ئاڕاستەکردن", "tr" to "AKILLI SENSÖRLER VE YÖNLENDİRME", "fa" to "حسگرهای هوشمند و هدایت",
+            "fr" to "CAPTEURS INTELLIGENTS ET GUIDAGE", "es" to "SENSORES INTELIGENTES Y GUÍA", "de" to "SMARTE SENSOREN & FÜHRUNG",
+            "it" to "SENSORI SMART E GUIDA", "pt" to "SENSORES INTELIGENTES E GUIA", "ru" to "УМНЫЕ ДАТЧИКИ И НАВЕДЕНИЕ",
+            "zh" to "智能传感器与触觉引导", "zh-TW" to "智慧感測器與觸覺引導", "ja" to "スマートセンサーと誘導", "ko" to "스마트 센서 및 진동 안내",
+            "hi" to "स्मार्ट सेंसर और मार्गदर्शन", "ur" to "سمارٹ سینسرز اور رہنمائی", "bn" to "স্মার্ট সেন্সর ও গাইড",
+            "id" to "SENSOR PINTAR & PANDUAN", "ms" to "PENDERIA PINTAR & PANDUAN", "vi" to "CẢM BIẾN THÔNG MINH & DẪN HƯỚNG",
+            "th" to "เซนเซอร์อัจฉริยะและการนำทาง", "nl" to "SLIMME SENSOREN & STURING", "pl" to "INTELIGENTNE CZUJNIKI",
+            "uk" to "РОЗУМНІ ДАТЧИКИ ТА НАВЕДЕННЯ", "el" to "ΕΞΥΠΝΟΙ ΑΙΣΘΗΤΗΡΕΣ", "sv" to "SMARTA SENSORER",
+            "ro" to "SENZORI INTELIGENȚI", "cs" to "CHYTRÉ SENZORY A NAVÁDĚNÍ", "sw" to "VIHISIA BORA NA MWELEKEO"
         )
     )
 

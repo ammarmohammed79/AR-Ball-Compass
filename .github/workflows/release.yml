@@ -105,16 +105,19 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v2.2.0 — 10 Quick Dock Styles & UI Polish
-          - **10 Selectable Quick Dock Design Styles (\`D1\`–\`D10\`)**:
-            - Switch effortlessly between **D1 Split Island** (default), **D2 Frosted Glass**, **D3 Two-Tone Split**, **D4 Expandable Pills**, **D5 Pop-Out Radar**, **D6 Dual-Row Bento**, **D7 Dark Tactical**, **D8 Frameless Chips**, **D9 Elevated Deck**, and **D10 Expandable Tray**.
-            - Available in **Settings → Design / Quick Dock** and via live 1-tap switcher inside the Quick Dock **More** drawer.
-            - Compact resizable Mini Polar Radar (\`48dp\`–\`64dp\`) and crisp tonal button surfaces fix excess dock height and button contrast.
-            - Persisted locally and included in Full JSON Backup & Restore.
-          - **Cleaner Expressive Design Options**:
-            - Removed \`(#8–#14)\` and \`#8\`–\`#14\` number prefixes from the **Expressive Design Options** header and all 7 optional toggles.
-          - **High Contrast Quick Dock Fix**:
-            - Toggling **Contrast** in the Quick Dock enhances typography, sphere, reticle, and horizon legibility without drawing black frames/borders around all tools in the toolbar.
+          ### Highlights in v2.3.0 — Pro Field Navigation & Smart Sensor Suite
+          - **Selectable Bottom Action Bar Styles (\`B1\`–\`B4\`)**:
+            - Choose between **B1 Classic Full**, **B2 Unified Pill**, **B3 Compact Icons**, and **B4 Floating Trio** from **Settings → Design / Quick Dock** or live inside the Quick Dock **More** drawer to maximize live AR camera space.
+          - **Eyes-Free Haptic Steering**:
+            - Stay on course toward your active route stop, course lock, tracked target, or parked car without looking at the screen: **1 pulse = Left**, **2 pulses = Right**, **soft tick = On-Course** with adaptive cadence.
+          - **AR Ghost Photo Alignment (Before & After)**:
+            - Capture reference AR frames with saved Azimuth, Pitch, Zoom, and GPS, then overlay them semi-transparently (adjustable opacity) with live alignment arrows (\`AZ\`, \`EL\`, \`Zoom\`) and an **ALIGNED** lock badge.
+          - **Ambient Light Lux Meter & Auto Night-Vision Red**:
+            - Hardware light sensor (\`TYPE_LIGHT\`) with live \`lx\` HUD badge, scene brightness classification, and hysteresis-protected automatic switching between **Night-Vision Red** and **Light/White** modes.
+          - **Photo & Voice Note Attachments on Waypoints & Field Log**:
+            - Attach live AR snapshots and AAC voice notes directly to Saved Waypoints and Field Measurement Log entries, with thumbnail full-screen preview and inline playback.
+          - **Point-to-Point Geodesic Calculator & Geographic Midpoint**:
+            - Compute exact Haversine distance, forward/back bearings, and spherical midpoint (\`Lat/Lon\` + \`Plus Code\`) between any two cities, waypoints, or manual coordinates, with 1-tap **Save Midpoint** and **Track**.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`
