@@ -643,6 +643,26 @@ object AppLocalization {
             "th" to "เซนเซอร์อัจฉริยะและการนำทาง", "nl" to "SLIMME SENSOREN & STURING", "pl" to "INTELIGENTNE CZUJNIKI",
             "uk" to "РОЗУМНІ ДАТЧИКИ ТА НАВЕДЕННЯ", "el" to "ΕΞΥΠΝΟΙ ΑΙΣΘΗΤΗΡΕΣ", "sv" to "SMARTA SENSORER",
             "ro" to "SENZORI INTELIGENȚI", "cs" to "CHYTRÉ SENZORY A NAVÁDĚNÍ", "sw" to "VIHISIA BORA NA MWELEKEO"
+        ),
+        "AR DOODLE TOOLBAR STYLE" to mapOf(
+            "ckb" to "دیزاینی شریتی وێنەکێشانی AR", "tr" to "AR ÇİZİM ARAÇ ÇUBUĞU", "fa" to "طراحی نوار نقاشی AR",
+            "fr" to "STYLE D'OUTILS AR DOODLE", "es" to "ESTILO DE BARRA AR DOODLE", "de" to "AR-DOODLE-LEISTENSTIL",
+            "it" to "STILE BARRA AR DOODLE", "pt" to "ESTILO DA BARRA AR DOODLE", "ru" to "СТИЛЬ ПАНЕЛИ AR DOODLE",
+            "zh" to "AR 涂鸦工具栏样式", "zh-TW" to "AR 塗鴉工具列樣式", "ja" to "ARドローイングバー設定", "ko" to "AR 두들 도구 모음 스타일",
+            "hi" to "AR डूडल टूलबार शैली", "ur" to "AR ڈوڈل ٹول بار اسٹائل", "bn" to "AR ডুডল টুলবার স্টাইল",
+            "id" to "GAYA BILAH AR DOODLE", "ms" to "GAYA BAR AR DOODLE", "vi" to "KIỂU THANH VẼ AR DOODLE",
+            "th" to "รูปแบบแถบวาด AR Doodle", "nl" to "AR DOODLE-WERKBALKSTIJL", "pl" to "STYL PASKA AR DOODLE",
+            "uk" to "СТИЛЬ ПАНЕЛІ AR DOODLE", "el" to "ΣΤΥΛ ΓΡΑΜΜΗΣ AR DOODLE", "sv" to "STIL FÖR AR DOODLE",
+            "ro" to "STIL BARĂ AR DOODLE", "cs" to "STYL LIŠTY AR DOODLE", "sw" to "MTINDO WA UPAU WA AR DOODLE"
+        ),
+        "Doodle" to mapOf(
+            "ckb" to "وێنە", "tr" to "Çizim", "fa" to "نقاشی", "fr" to "Dessin",
+            "es" to "Dibujar", "de" to "Malen", "it" to "Disegna", "pt" to "Desenho",
+            "ru" to "Рисун.", "zh" to "涂鸦", "zh-TW" to "塗鴉", "ja" to "描画", "ko" to "그리기",
+            "hi" to "डूडल", "ur" to "ڈرائنگ", "bn" to "আঁকা", "id" to "Gambar",
+            "ms" to "Lukis", "vi" to "Vẽ AR", "th" to "วาด", "nl" to "Teken",
+            "pl" to "Rysuj", "uk" to "Малюв.", "el" to "Σχέδιο", "sv" to "Rita",
+            "ro" to "Desen", "cs" to "Kreslit", "sw" to "Chora"
         )
     )
 

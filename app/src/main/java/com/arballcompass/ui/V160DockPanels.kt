@@ -165,6 +165,10 @@ data class QuickDockV160Controller(
     val onDeleteGhostReference: (String) -> Unit = {},
     val onToggleLuxAutoNight: () -> Unit = {},
     val onOpenP2pCalc: () -> Unit = {},
+    // v2.4.0 AR Doodle state & callback
+    val doodleModeActive: Boolean = false,
+    val doodleStrokeCount: Int = 0,
+    val onToggleDoodleMode: () -> Unit = {},
     val onSelectCustomProfile: (com.arballcompass.model.CustomProfile) -> Unit = {},
     val onSaveCustomProfile: (String) -> Unit = {},
     val onDeleteCustomProfile: (String) -> Unit = {},

@@ -120,6 +120,10 @@ object CompassBackupSerializer {
         fieldBool(sb, "autoNightVisionLuxEnabled", settings.autoNightVisionLuxEnabled, true)
         fieldBool(sb, "showLuxBadge", settings.showLuxBadge, true)
         fieldFloat(sb, "luxNightThreshold", settings.luxNightThreshold, true)
+        field(sb, "doodleToolbarStyle", settings.doodleToolbarStyle.name, true)
+        field(sb, "doodleColorArgb", settings.doodleColorArgb.toString(), true)
+        fieldFloat(sb, "doodleStrokeWidthDp", settings.doodleStrokeWidthDp, true)
+        fieldBool(sb, "doodleWorldLocked", settings.doodleWorldLocked, true)
         fieldStringArray(sb, "enabledQuickTools", settings.enabledQuickTools.map { it.name }, true)
         fieldStringArray(sb, "pinnedQuickTools", settings.pinnedQuickTools.map { it.name }, true)
 
@@ -386,7 +390,11 @@ object CompassBackupSerializer {
             hapticSteeringEnabled = bool("hapticSteeringEnabled", fallback.hapticSteeringEnabled),
             autoNightVisionLuxEnabled = bool("autoNightVisionLuxEnabled", fallback.autoNightVisionLuxEnabled),
             showLuxBadge = bool("showLuxBadge", fallback.showLuxBadge),
-            luxNightThreshold = num("luxNightThreshold", fallback.luxNightThreshold.toDouble()).toFloat().coerceIn(1f, 50f)
+            luxNightThreshold = num("luxNightThreshold", fallback.luxNightThreshold.toDouble()).toFloat().coerceIn(1f, 50f),
+            doodleToolbarStyle = enumVal("doodleToolbarStyle", fallback.doodleToolbarStyle, com.arballcompass.model.DoodleToolbarStyle::valueOf),
+            doodleColorArgb = str("doodleColorArgb")?.toLongOrNull() ?: fallback.doodleColorArgb,
+            doodleStrokeWidthDp = num("doodleStrokeWidthDp", fallback.doodleStrokeWidthDp.toDouble()).toFloat().coerceIn(2f, 22f),
+            doodleWorldLocked = bool("doodleWorldLocked", fallback.doodleWorldLocked)
         )
 
         RestoreSummary(

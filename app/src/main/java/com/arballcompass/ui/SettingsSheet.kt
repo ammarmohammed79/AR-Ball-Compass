@@ -2686,6 +2686,75 @@ private fun QuickDockDesignStyleSection(
                 }
             }
         }
+
+        // v2.4.0 AR Doodle Toolbar Style Selector (AD1–AD4)
+        Spacer(modifier = Modifier.height(M3Grid.Space4))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsSectionHeader(
+                AppStrings.pick(appLang, "AR DOODLE TOOLBAR STYLE", "تصميم شريط الرسم بالواقع المعزز"),
+                accent
+            )
+            Text(
+                text = "${settings.doodleToolbarStyle.code} • ${if (appLang == AppLanguage.ARABIC) settings.doodleToolbarStyle.arabicName else settings.doodleToolbarStyle.displayName}",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        com.arballcompass.model.DoodleToolbarStyle.entries.chunked(2).forEach { rowDoodleStyles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8)
+            ) {
+                rowDoodleStyles.forEach { dStyle ->
+                    val selected = settings.doodleToolbarStyle == dStyle
+                    val tileRadius = rememberExpressiveMorphRadius(
+                        active = selected,
+                        inactiveDp = 20.dp,
+                        activeDp = if (m3.concentricCorners) 14.dp else 12.dp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(tileRadius))
+                            .background(if (selected) accent else surfaceContainer)
+                            .clickable {
+                                m3.performTapHaptic(hostView)
+                                onSettingsChanged(settings.copy(doodleToolbarStyle = dStyle))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) Color.White.copy(alpha = 0.22f) else accent.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = dStyle.code,
+                                color = if (selected) Color.White else accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Text(
+                            text = if (appLang == AppLanguage.ARABIC) dStyle.arabicName else dStyle.displayName,
+                            color = if (selected) Color.White else ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
     HorizontalDivider(color = dividerColor)
 }

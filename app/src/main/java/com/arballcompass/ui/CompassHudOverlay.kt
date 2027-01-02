@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
@@ -1237,11 +1238,20 @@ fun CompassHudOverlay(
                     active = false,
                     activeColor = if (nightRed) NightRedInk else accent,
                     onClick = dockV160.onOpenP2pCalc
+                ),
+                // v2.4.0 AR Doodle 3D Drawing Mode
+                QuickDockItemSpec(
+                    tool = QuickTool.AR_DOODLE,
+                    icon = Icons.Rounded.Brush,
+                    label = AppStrings.pick(appLang, "Doodle", "رسم"),
+                    active = dockV160.doodleModeActive || dockV160.doodleStrokeCount > 0,
+                    activeColor = if (nightRed) NightRedInk else Color(0xFF00B4D8),
+                    onClick = dockV160.onToggleDoodleMode
                 )
             ).filter { it.tool in enabledTools && it.visible }
 
             // #6 Floating AR Ghost Photo Alignment Controls Panel
-            if (dockV160.showGhostPanel) {
+            if (dockV160.showGhostPanel && !dockV160.doodleModeActive) {
                 GhostPhotoControlPanel(
                     ghostReferences = settings.ghostReferences,
                     activeGhost = dockV160.activeGhost,
@@ -1266,55 +1276,57 @@ fun CompassHudOverlay(
             val anyHiddenToolActive = settings.compactDockWithMore &&
                 allDockSpecs.any { it.tool !in settings.pinnedQuickTools && it.active }
 
-            // Material 3 Expressive Quick Dock (10 selectable styles D1–D10, no black borders on High Contrast)
-            QuickDockStyledBar(
-                uiState = uiState,
-                settings = settings,
-                visibleMarkers = visibleMarkers,
-                zoomRatio = zoomRatio,
-                courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
-                barSpecs = barSpecs,
-                showMoreActive = dockV160.showMoreSheet || anyHiddenToolActive,
-                nightRed = nightRed,
-                highContrast = highContrast,
-                appLang = appLang,
-                onOpenMore = { dockV160.onToggleMoreSheet(true) }
-            )
+            if (!dockV160.doodleModeActive) {
+                // Material 3 Expressive Quick Dock (10 selectable styles D1–D10, no black borders on High Contrast)
+                QuickDockStyledBar(
+                    uiState = uiState,
+                    settings = settings,
+                    visibleMarkers = visibleMarkers,
+                    zoomRatio = zoomRatio,
+                    courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
+                    barSpecs = barSpecs,
+                    showMoreActive = dockV160.showMoreSheet || anyHiddenToolActive,
+                    nightRed = nightRed,
+                    highContrast = highContrast,
+                    appLang = appLang,
+                    onOpenMore = { dockV160.onToggleMoreSheet(true) }
+                )
 
-            if (dockV160.showMoreSheet) {
-                QuickDockMoreSheet(
-                    items = allDockSpecs,
-                    pinnedTools = settings.pinnedQuickTools,
-                    compactDockWithMore = settings.compactDockWithMore,
-                    dockStyle = settings.dockStyle,
-                    bottomBarStyle = settings.bottomBarStyle,
+                if (dockV160.showMoreSheet) {
+                    QuickDockMoreSheet(
+                        items = allDockSpecs,
+                        pinnedTools = settings.pinnedQuickTools,
+                        compactDockWithMore = settings.compactDockWithMore,
+                        dockStyle = settings.dockStyle,
+                        bottomBarStyle = settings.bottomBarStyle,
+                        nightRed = nightRed,
+                        appLang = appLang,
+                        onSelectDockStyle = { chosen ->
+                            dockV160.onSettingsChanged(settings.copy(dockStyle = chosen))
+                        },
+                        onSelectBottomBarStyle = { chosen ->
+                            dockV160.onSettingsChanged(settings.copy(bottomBarStyle = chosen))
+                        },
+                        onTogglePin = dockV160.onTogglePinTool,
+                        onToggleCompactMode = dockV160.onToggleCompactDock,
+                        onDismiss = { dockV160.onToggleMoreSheet(false) }
+                    )
+                }
+
+                // #1 Selectable Bottom Action Bar Styles (B1–B4)
+                BottomActionStyledBar(
+                    uiState = uiState,
+                    settings = settings,
+                    isLiveCamera = isLiveCamera,
+                    hasCameraPermission = hasCameraPermission,
                     nightRed = nightRed,
                     appLang = appLang,
-                    onSelectDockStyle = { chosen ->
-                        dockV160.onSettingsChanged(settings.copy(dockStyle = chosen))
-                    },
-                    onSelectBottomBarStyle = { chosen ->
-                        dockV160.onSettingsChanged(settings.copy(bottomBarStyle = chosen))
-                    },
-                    onTogglePin = dockV160.onTogglePinTool,
-                    onToggleCompactMode = dockV160.onToggleCompactDock,
-                    onDismiss = { dockV160.onToggleMoreSheet(false) }
+                    onRequestPermissions = onRequestPermissions,
+                    onToggleArCamera = onToggleArCamera,
+                    onOpenCalibration = onOpenCalibration,
+                    onOpenSettings = onOpenSettings
                 )
             }
-
-            // #1 Selectable Bottom Action Bar Styles (B1–B4)
-            BottomActionStyledBar(
-                uiState = uiState,
-                settings = settings,
-                isLiveCamera = isLiveCamera,
-                hasCameraPermission = hasCameraPermission,
-                nightRed = nightRed,
-                appLang = appLang,
-                onRequestPermissions = onRequestPermissions,
-                onToggleArCamera = onToggleArCamera,
-                onOpenCalibration = onOpenCalibration,
-                onOpenSettings = onOpenSettings
-            )
         }
     }
 }

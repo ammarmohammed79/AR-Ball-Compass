@@ -33,13 +33,30 @@ object ArPhotoSaver {
         rawGlBitmap: Bitmap,
         uiState: CompassUiState,
         settings: CompassSettings,
-        activeTargetLabel: String? = null
+        activeTargetLabel: String? = null,
+        doodleStrokes: List<com.arballcompass.geo.V240ArDoodleMath.DoodleStroke> = emptyList(),
+        zoomRatio: Float = 1f
     ): Result<String> = runCatching {
         val mutable = rawGlBitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(mutable)
         val w = mutable.width.toFloat()
         val h = mutable.height.toFloat()
         val scale = (w / 1080f).coerceIn(0.6f, 2.5f)
+
+        // Composite active AR Doodle strokes onto the photo before stamping telemetry banner
+        if (doodleStrokes.isNotEmpty()) {
+            drawDoodleStrokesOnBitmap(
+                canvas = canvas,
+                w = w,
+                h = h,
+                scale = scale,
+                uiState = uiState,
+                settings = settings,
+                zoomRatio = zoomRatio,
+                strokes = doodleStrokes
+            )
+        }
+
         val headingStr = GeoMath.formatHeading(uiState.displayAzimuthDeg, settings.angleUnit)
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         val loc = uiState.location
@@ -79,6 +96,108 @@ object ArPhotoSaver {
         saveBitmapToGallery(context, mutable, fileName)
         mutable.recycle()
         fileName
+    }
+
+    private fun drawDoodleStrokesOnBitmap(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        scale: Float,
+        uiState: CompassUiState,
+        settings: CompassSettings,
+        zoomRatio: Float,
+        strokes: List<com.arballcompass.geo.V240ArDoodleMath.DoodleStroke>
+    ) {
+        val params = com.arballcompass.geo.V240ArDoodleMath.CameraViewParams(
+            trueAzimuthDeg = uiState.trueAzimuthDeg,
+            pitchDeg = uiState.pitchDeg,
+            rollDeg = uiState.rollDeg,
+            verticalFovDeg = uiState.detectedCameraFovDeg ?: settings.fovDegrees,
+            zoomRatio = zoomRatio,
+            viewportWidthPx = w,
+            viewportHeightPx = h
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = android.graphics.Path()
+        for (st in strokes) {
+            if (st.points.size < 2) continue
+            val proj = st.points.map {
+                com.arballcompass.geo.V240ArDoodleMath.doodlePointToScreen(it, params, st.anchor)
+            }
+            if (proj.none { it.isInFront }) continue
+            val strokePx = st.strokeWidthDp * 2.6f * scale
+            val col = st.colorArgb.toInt()
+            paint.pathEffect = if (st.brush == com.arballcompass.geo.V240ArDoodleMath.BrushStyle.DASHED) {
+                android.graphics.DashPathEffect(floatArrayOf(strokePx * 2.2f, strokePx * 1.5f), 0f)
+            } else null
+
+            fun emitGeometry() {
+                when (st.brush) {
+                    com.arballcompass.geo.V240ArDoodleMath.BrushStyle.ARROW -> {
+                        val a = proj.first()
+                        val b = proj.last()
+                        canvas.drawLine(a.x, a.y, b.x, b.y, paint)
+                        val angle = kotlin.math.atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+                        val headLen = (strokePx * 3.2f).coerceAtLeast(24f * scale)
+                        canvas.drawLine(
+                            b.x, b.y,
+                            b.x - (headLen * kotlin.math.cos(angle - Math.PI / 6.0)).toFloat(),
+                            b.y - (headLen * kotlin.math.sin(angle - Math.PI / 6.0)).toFloat(),
+                            paint
+                        )
+                        canvas.drawLine(
+                            b.x, b.y,
+                            b.x - (headLen * kotlin.math.cos(angle + Math.PI / 6.0)).toFloat(),
+                            b.y - (headLen * kotlin.math.sin(angle + Math.PI / 6.0)).toFloat(),
+                            paint
+                        )
+                    }
+                    com.arballcompass.geo.V240ArDoodleMath.BrushStyle.CIRCLE -> {
+                        val a = proj.first()
+                        val b = proj.last()
+                        val r = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()).toFloat()
+                        if (r > 4f) canvas.drawCircle(a.x, a.y, r, paint)
+                    }
+                    else -> {
+                        path.reset()
+                        var started = false
+                        for (pt in proj) {
+                            if (!pt.isInFront) {
+                                started = false
+                                continue
+                            }
+                            if (!started) {
+                                path.moveTo(pt.x, pt.y)
+                                started = true
+                            } else {
+                                path.lineTo(pt.x, pt.y)
+                            }
+                        }
+                        canvas.drawPath(path, paint)
+                    }
+                }
+            }
+
+            if (st.brush == com.arballcompass.geo.V240ArDoodleMath.BrushStyle.NEON) {
+                paint.color = (col and 0x00FFFFFF) or 0x55000000
+                paint.strokeWidth = strokePx * 2.4f
+                emitGeometry()
+                paint.color = col
+                paint.strokeWidth = strokePx
+                emitGeometry()
+            } else {
+                paint.color = Color.argb(120, 0, 0, 0)
+                paint.strokeWidth = strokePx + 3f * scale
+                emitGeometry()
+                paint.color = col
+                paint.strokeWidth = strokePx
+                emitGeometry()
+            }
+        }
     }
 
     private fun drawProGeoStampBanner(

@@ -194,6 +194,10 @@ fun ArBallCompassScreen(
     var playingAudioPath by remember { mutableStateOf<String?>(null) }
     var pendingAudioTargetId by remember { mutableStateOf<String?>(null) }
     var previewPhotoPath by remember { mutableStateOf<String?>(null) }
+    // v2.4.0 AR Doodle State (3D World-Locked & Screen-Locked Drawings)
+    var doodleModeActive by remember { mutableStateOf(false) }
+    var doodleStrokes by remember { mutableStateOf<List<com.arballcompass.geo.V240ArDoodleMath.DoodleStroke>>(emptyList()) }
+    var activeDoodleBrush by remember { mutableStateOf(com.arballcompass.geo.V240ArDoodleMath.BrushStyle.NEON) }
     var activeProximityHit by remember { mutableStateOf<com.arballcompass.geo.V200ProMath.ProximityHit?>(null) }
     var alertedProximityIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var telemetryHistory by remember { mutableStateOf<List<com.arballcompass.geo.V190ToolsMath.TelemetryPoint>>(emptyList()) }
@@ -1407,6 +1411,8 @@ fun ArBallCompassScreen(
         statusMessage = AppStrings.pick(settings.appLanguage, "Capturing AR Snapshot...", "جارٍ التقاط صورة AR...")
         val snapshotState = uiState
         val snapshotSettings = settings
+        val snapshotStrokes = doodleStrokes
+        val snapshotZoom = zoomRatio
         val targetSummary = buildActivePhotoTargetLabel()
         sphereRenderer.requestFrameCapture { rawBitmap ->
             scope.launch {
@@ -1416,7 +1422,9 @@ fun ArBallCompassScreen(
                         rawGlBitmap = rawBitmap,
                         uiState = snapshotState,
                         settings = snapshotSettings,
-                        activeTargetLabel = targetSummary
+                        activeTargetLabel = targetSummary,
+                        doodleStrokes = snapshotStrokes,
+                        zoomRatio = snapshotZoom
                     )
                     rawBitmap.recycle()
                     saved
@@ -1750,6 +1758,19 @@ fun ArBallCompassScreen(
         onOpenP2pCalc = {
             closeAllDockPanels()
             showP2pCalcDialog = true
+        },
+        doodleModeActive = doodleModeActive,
+        doodleStrokeCount = doodleStrokes.size,
+        onToggleDoodleMode = {
+            closeAllDockPanels()
+            doodleModeActive = !doodleModeActive
+            if (doodleModeActive) {
+                statusMessage = AppStrings.pick(
+                    settings.appLanguage,
+                    "AR Doodle ON — draw directly on camera objects!",
+                    "رسم AR مفعّل — ارسم مباشرة على الأجسام في الكاميرا!"
+                )
+            }
         },
         onSelectCustomProfile = { cp ->
             updateSettings(com.arballcompass.geo.V200ProMath.applyCustomProfile(settings, cp))
@@ -2273,6 +2294,54 @@ fun ArBallCompassScreen(
                 onRequestPermissions = { requestAllPermissions() },
                 dockV160 = buildQuickDockV160()
             )
+
+            // v2.4.0 AR Doodle 3D World-Locked & Screen-Locked Canvas Overlay
+            ArDoodleCanvasLayer(
+                uiState = uiState,
+                settings = settings,
+                zoomRatio = zoomRatio,
+                strokes = doodleStrokes,
+                drawModeActive = doodleModeActive,
+                activeBrush = activeDoodleBrush,
+                onStrokeCompleted = { finished ->
+                    doodleStrokes = (doodleStrokes + finished).takeLast(120)
+                }
+            )
+
+            if (doodleModeActive) {
+                ArDoodleToolbarOverlay(
+                    settings = settings,
+                    activeBrush = activeDoodleBrush,
+                    strokeCount = doodleStrokes.size,
+                    nightRed = nightRed,
+                    appLang = settings.appLanguage,
+                    onSelectBrush = { activeDoodleBrush = it },
+                    onSelectColor = { hex -> updateSettings(settings.copy(doodleColorArgb = hex)) },
+                    onStrokeWidthChange = { dp -> updateSettings(settings.copy(doodleStrokeWidthDp = dp)) },
+                    onToggleWorldLock = {
+                        val next = !settings.doodleWorldLocked
+                        updateSettings(settings.copy(doodleWorldLocked = next))
+                        statusMessage = if (next) {
+                            AppStrings.pick(settings.appLanguage, "3D World Lock ON — drawings stay on objects", "تثبيت 3D بالعالم — الرسوم تبقى فوق الأجسام")
+                        } else {
+                            AppStrings.pick(settings.appLanguage, "2D Screen Lock ON — fixed photo markup", "تثبيت على الشاشة — للتأشير والتقاط صورة")
+                        }
+                    },
+                    onSelectToolbarStyle = { style ->
+                        updateSettings(settings.copy(doodleToolbarStyle = style))
+                        statusMessage = "${style.code} • ${if (settings.appLanguage == com.arballcompass.model.AppLanguage.ARABIC) style.arabicName else style.displayName}"
+                    },
+                    onUndo = {
+                        if (doodleStrokes.isNotEmpty()) doodleStrokes = doodleStrokes.dropLast(1)
+                    },
+                    onClearAll = {
+                        doodleStrokes = emptyList()
+                        statusMessage = AppStrings.pick(settings.appLanguage, "AR Doodle cleared", "تم مسح جميع رسومات AR")
+                    },
+                    onSnapPhoto = { captureArPhoto() },
+                    onExitDrawMode = { doodleModeActive = false }
+                )
+            }
 
             // #2 Live Built-In QR Scanner Viewfinder Overlay
             if (qrScanningActive) {

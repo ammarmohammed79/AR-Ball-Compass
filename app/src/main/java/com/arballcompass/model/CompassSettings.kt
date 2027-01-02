@@ -160,7 +160,9 @@ enum class QuickTool(val displayName: String, val arabicName: String) {
     HAPTIC_STEER("Haptic Steer", "توجيه اهتزازي"),
     GHOST_PHOTO("Ghost Align", "شبح الصور"),
     LUX_AUTO_NIGHT("Auto Night", "ليلي تلقائي"),
-    P2P_CALC("A↔B Calc", "حاسبة نقطتين");
+    P2P_CALC("A↔B Calc", "حاسبة نقطتين"),
+    // v2.4.0 AR Doodle 3D World-Locked Drawing Suite
+    AR_DOODLE("AR Doodle", "رسم AR");
 
     companion object {
         val defaultPinned: Set<QuickTool> = linkedSetOf(
@@ -352,6 +354,17 @@ enum class BottomBarStyle(
     FLOATING_FABS("B4", "Floating Trio", "أزرار عائمة")
 }
 
+enum class DoodleToolbarStyle(
+    val code: String,
+    val displayName: String,
+    val arabicName: String
+) {
+    SIDE_CAPSULE("AD1", "Side Capsule", "كبسولة جانبية"),
+    BOTTOM_DRAWER("AD2", "Bottom Drawer", "شريط سفلي"),
+    COMPACT_PILL("AD3", "Compact Pill", "زر عائم مضغوط"),
+    SURVEYOR_SUITE("AD4", "Surveyor Suite", "طقم المسّاح")
+}
+
 data class GhostReference(
     val id: String,
     val name: String,
@@ -449,5 +462,10 @@ data class CompassSettings(
     val autoNightVisionLuxEnabled: Boolean = false,
     val showLuxBadge: Boolean = false,
     val luxNightThreshold: Float = 8f,
-    val ghostReferences: List<GhostReference> = emptyList()
+    val ghostReferences: List<GhostReference> = emptyList(),
+    // v2.4.0 AR Doodle 3D World-Locked Drawing Suite (AD1–AD4)
+    val doodleToolbarStyle: DoodleToolbarStyle = DoodleToolbarStyle.SIDE_CAPSULE,
+    val doodleColorArgb: Long = 0xFF00E5FFL,
+    val doodleStrokeWidthDp: Float = 6f,
+    val doodleWorldLocked: Boolean = true
 )

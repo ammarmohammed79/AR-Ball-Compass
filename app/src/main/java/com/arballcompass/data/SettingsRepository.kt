@@ -169,7 +169,15 @@ class SettingsRepository(context: Context) {
             autoNightVisionLuxEnabled = prefs.getBoolean(KEY_AUTO_NIGHT_LUX, false),
             showLuxBadge = prefs.getBoolean(KEY_SHOW_LUX_BADGE, false),
             luxNightThreshold = prefs.getFloat(KEY_LUX_NIGHT_THRESHOLD, 8f).coerceIn(1f, 50f),
-            ghostReferences = deserializeGhostRefs(prefs.getString(KEY_GHOST_REFS, "[]"))
+            ghostReferences = deserializeGhostRefs(prefs.getString(KEY_GHOST_REFS, "[]")),
+            doodleToolbarStyle = runCatching {
+                com.arballcompass.model.DoodleToolbarStyle.valueOf(
+                    prefs.getString(KEY_DOODLE_TOOLBAR_STYLE, com.arballcompass.model.DoodleToolbarStyle.SIDE_CAPSULE.name)!!
+                )
+            }.getOrDefault(com.arballcompass.model.DoodleToolbarStyle.SIDE_CAPSULE),
+            doodleColorArgb = prefs.getLong(KEY_DOODLE_COLOR, 0xFF00E5FFL),
+            doodleStrokeWidthDp = prefs.getFloat(KEY_DOODLE_STROKE_DP, 6f).coerceIn(2f, 22f),
+            doodleWorldLocked = prefs.getBoolean(KEY_DOODLE_WORLD_LOCKED, true)
         )
     }
 
@@ -257,6 +265,10 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SHOW_LUX_BADGE, settings.showLuxBadge)
             .putFloat(KEY_LUX_NIGHT_THRESHOLD, settings.luxNightThreshold)
             .putString(KEY_GHOST_REFS, serializeGhostRefs(settings.ghostReferences))
+            .putString(KEY_DOODLE_TOOLBAR_STYLE, settings.doodleToolbarStyle.name)
+            .putLong(KEY_DOODLE_COLOR, settings.doodleColorArgb)
+            .putFloat(KEY_DOODLE_STROKE_DP, settings.doodleStrokeWidthDp)
+            .putBoolean(KEY_DOODLE_WORLD_LOCKED, settings.doodleWorldLocked)
             .apply()
     }
 
@@ -325,11 +337,14 @@ class SettingsRepository(context: Context) {
             parsed.add(QuickTool.PROXIMITY_ALERT)
             parsed.add(QuickTool.CLEAN_HUD)
         }
-        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+        if (storedVersion < 9) {
             parsed.add(QuickTool.HAPTIC_STEER)
             parsed.add(QuickTool.GHOST_PHOTO)
             parsed.add(QuickTool.LUX_AUTO_NIGHT)
             parsed.add(QuickTool.P2P_CALC)
+        }
+        if (storedVersion < CURRENT_QUICK_TOOLS_VERSION) {
+            parsed.add(QuickTool.AR_DOODLE)
         }
         return parsed
     }
@@ -705,7 +720,7 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "ar_ball_compass_settings"
-        const val CURRENT_QUICK_TOOLS_VERSION = 9
+        const val CURRENT_QUICK_TOOLS_VERSION = 10
         const val KEY_NORTH_MODE = "north_mode"
         const val KEY_VISUAL_MODE = "ui_visual_mode"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
@@ -788,5 +803,9 @@ class SettingsRepository(context: Context) {
         const val KEY_SHOW_LUX_BADGE = "show_lux_badge"
         const val KEY_LUX_NIGHT_THRESHOLD = "lux_night_threshold"
         const val KEY_GHOST_REFS = "ghost_photo_references"
+        const val KEY_DOODLE_TOOLBAR_STYLE = "ar_doodle_toolbar_style"
+        const val KEY_DOODLE_COLOR = "ar_doodle_color_argb"
+        const val KEY_DOODLE_STROKE_DP = "ar_doodle_stroke_dp"
+        const val KEY_DOODLE_WORLD_LOCKED = "ar_doodle_world_locked"
     }
 }

@@ -105,19 +105,17 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v2.3.0 — Pro Field Navigation & Smart Sensor Suite
-          - **Selectable Bottom Action Bar Styles (\`B1\`–\`B4\`)**:
-            - Choose between **B1 Classic Full**, **B2 Unified Pill**, **B3 Compact Icons**, and **B4 Floating Trio** from **Settings → Design / Quick Dock** or live inside the Quick Dock **More** drawer to maximize live AR camera space.
-          - **Eyes-Free Haptic Steering**:
-            - Stay on course toward your active route stop, course lock, tracked target, or parked car without looking at the screen: **1 pulse = Left**, **2 pulses = Right**, **soft tick = On-Course** with adaptive cadence.
-          - **AR Ghost Photo Alignment (Before & After)**:
-            - Capture reference AR frames with saved Azimuth, Pitch, Zoom, and GPS, then overlay them semi-transparently (adjustable opacity) with live alignment arrows (\`AZ\`, \`EL\`, \`Zoom\`) and an **ALIGNED** lock badge.
-          - **Ambient Light Lux Meter & Auto Night-Vision Red**:
-            - Hardware light sensor (\`TYPE_LIGHT\`) with live \`lx\` HUD badge, scene brightness classification, and hysteresis-protected automatic switching between **Night-Vision Red** and **Light/White** modes.
-          - **Photo & Voice Note Attachments on Waypoints & Field Log**:
-            - Attach live AR snapshots and AAC voice notes directly to Saved Waypoints and Field Measurement Log entries, with thumbnail full-screen preview and inline playback.
-          - **Point-to-Point Geodesic Calculator & Geographic Midpoint**:
-            - Compute exact Haversine distance, forward/back bearings, and spherical midpoint (\`Lat/Lon\` + \`Plus Code\`) between any two cities, waypoints, or manual coordinates, with 1-tap **Save Midpoint** and **Track**.
+          ### Highlights in v2.4.0 — AR Doodle 3D World-Locked Drawing Suite
+          - **Draw Directly on Live AR Camera Objects**:
+            - **3D World-Lock Mode (\`3D\`)**: Strokes are unprojected into real-world spherical azimuth & elevation coordinates (with device roll and zoom-adjusted FOV compensation), so circles, arrows, and lines stay pinned onto buildings, towers, and mountain peaks as you pan and tilt the camera.
+            - **2D Screen-Lock Mode (\`2D\`)**: Quick fixed-screen markup mode for instant photo annotation.
+          - **Full Creative & Surveyor Toolkit**:
+            - **8 High-Visibility Outdoor Colors**: Neon Cyan, Solar Gold, Signal Red, Emerald, Pure White, Violet, Orange, and Obsidian.
+            - **Adjustable Stroke Size (\`2dp\`–\`22dp\`)**: Continuous slider + 4 quick size presets (\`Thin\`, \`Medium\`, \`Bold\`, \`Marker\`).
+            - **5 Brush & Callout Modes**: **Neon Glow AR**, **Solid Ink**, **Dashed Survey Line**, **Direct Arrow**, and **Circle Marker**.
+            - **Undo, Clear All, & Annotated AR Photo Capture**: Tap **Snap** inside AR Doodle (or the main Snap button) to save high-resolution Geo-Stamped AR Photos with all active AR Doodle annotations composited directly onto the image.
+          - **4 Selectable AR Doodle Toolbar Designs (\`AD1\`–\`AD4\`)**:
+            - Switch live with 1 tap between **AD1 Side Capsule**, **AD2 Bottom Drawer**, **AD3 Compact Pill**, and **AD4 Surveyor Suite** (also configurable under **Settings → Design** and included in Full JSON Backup & Restore).
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`
