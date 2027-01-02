@@ -1143,7 +1143,7 @@ fun BallStyleQuickPanel(
             }
         }
 
-        // Row 2: 9 Color Styles (3 Classics + 6 New S1–S6)
+        // Row 2: 9 Color Styles (full-fill color chips, white text except black on White)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1152,29 +1152,30 @@ fun BallStyleQuickPanel(
         ) {
             SphereTheme.entries.forEach { theme ->
                 val sel = settings.sphereTheme == theme
-                val swatch = Color(theme.accentHex)
+                val isWhite = theme == SphereTheme.PURE_WHITE_GLASS
+                val fillColor = if (isWhite) Color.White else Color(theme.accentHex)
+                val labelColor = if (isWhite) Color.Black else Color.White
+                val chipBorder = when {
+                    sel && nightRed -> NightRedInk
+                    sel -> Color(0xFF0F172A)
+                    isWhite -> border
+                    else -> Color.Transparent
+                }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) swatch.copy(alpha = 0.16f) else soft)
-                        .border(if (sel) 1.5.dp else 1.dp, if (sel) swatch else border, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(fillColor)
+                        .border(if (sel) 2.2.dp else if (isWhite) 1.dp else 0.dp, chipBorder, RoundedCornerShape(11.dp))
                         .clickable { onSettingsChanged(settings.copy(sphereTheme = theme)) }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(if (theme == SphereTheme.PURE_WHITE_GLASS) Color.White else swatch)
-                            .border(0.8.dp, Color(0x55000000), CircleShape)
-                    )
                     Text(
-                        text = if (appLang == AppLanguage.ARABIC) theme.arabicName else theme.displayName,
-                        color = if (sel) ink else inkSub,
+                        text = if (appLang == AppLanguage.ARABIC) theme.arabicName else theme.displayName.substringAfter(" "),
+                        color = labelColor,
                         fontSize = 11.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold
                     )
                 }
             }

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Explore
@@ -1496,7 +1497,7 @@ fun SettingsSheet(
                 }
             }
 
-            // AR Ball Color Style Selector (9 Themes: 3 Classics + 6 New S1–S6)
+            // AR Ball Color Style Selector (9 Themes: full-fill color tiles, white text except black on White)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = AppStrings.pick(appLang, "AR Ball Color Style", "لون كرة البوصلة"),
@@ -1511,35 +1512,47 @@ fun SettingsSheet(
                     ) {
                         rowThemes.forEach { theme ->
                             val selected = settings.sphereTheme == theme
-                            val themeColor = Color(theme.accentHex)
+                            val isWhite = theme == SphereTheme.PURE_WHITE_GLASS
+                            val fillColor = if (isWhite) Color.White else Color(theme.accentHex)
+                            val labelColor = if (isWhite) Color.Black else Color.White
+                            val borderColor = when {
+                                selected && nightRed -> NightRedInk
+                                selected -> Color(0xFF0F172A)
+                                isWhite -> dividerColor
+                                else -> Color.Transparent
+                            }
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) themeColor.copy(alpha = 0.14f) else cardSoft)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(fillColor)
                                     .border(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) themeColor else dividerColor,
-                                        shape = RoundedCornerShape(12.dp)
+                                        width = if (selected) 2.4.dp else if (isWhite) 1.dp else 0.dp,
+                                        color = borderColor,
+                                        shape = RoundedCornerShape(14.dp)
                                     )
-                                    .clickable { onSettingsChanged(settings.copy(sphereTheme = theme)) }
-                                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                                    .clickable {
+                                        m3.performTapHaptic(hostView)
+                                        onSettingsChanged(settings.copy(sphereTheme = theme))
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(if (theme == SphereTheme.PURE_WHITE_GLASS) Color.White else themeColor)
-                                        .border(0.7.dp, Color(0x55000000), CircleShape)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = labelColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Text(
                                     text = if (appLang == AppLanguage.ARABIC) theme.arabicName else theme.displayName.substringAfter(" "),
-                                    color = if (selected) ink else inkSub,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = labelColor,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
                                     maxLines = 1
                                 )
                             }

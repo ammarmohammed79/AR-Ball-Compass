@@ -105,17 +105,10 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v2.4.0 — AR Doodle 3D World-Locked Drawing Suite
-          - **Draw Directly on Live AR Camera Objects**:
-            - **3D World-Lock Mode (\`3D\`)**: Strokes are unprojected into real-world spherical azimuth & elevation coordinates (with device roll and zoom-adjusted FOV compensation), so circles, arrows, and lines stay pinned onto buildings, towers, and mountain peaks as you pan and tilt the camera.
-            - **2D Screen-Lock Mode (\`2D\`)**: Quick fixed-screen markup mode for instant photo annotation.
-          - **Full Creative & Surveyor Toolkit**:
-            - **8 High-Visibility Outdoor Colors**: Neon Cyan, Solar Gold, Signal Red, Emerald, Pure White, Violet, Orange, and Obsidian.
-            - **Adjustable Stroke Size (\`2dp\`–\`22dp\`)**: Continuous slider + 4 quick size presets (\`Thin\`, \`Medium\`, \`Bold\`, \`Marker\`).
-            - **5 Brush & Callout Modes**: **Neon Glow AR**, **Solid Ink**, **Dashed Survey Line**, **Direct Arrow**, and **Circle Marker**.
-            - **Undo, Clear All, & Annotated AR Photo Capture**: Tap **Snap** inside AR Doodle (or the main Snap button) to save high-resolution Geo-Stamped AR Photos with all active AR Doodle annotations composited directly onto the image.
-          - **4 Selectable AR Doodle Toolbar Designs (\`AD1\`–\`AD4\`)**:
-            - Switch live with 1 tap between **AD1 Side Capsule**, **AD2 Bottom Drawer**, **AD3 Compact Pill**, and **AD4 Surveyor Suite** (also configurable under **Settings → Design** and included in Full JSON Backup & Restore).
+          ### Highlights in v2.4.1 — Full-Color AR Ball Style Tiles
+          - **AR Ball Color Style Visual Upgrade**:
+            - All 9 color style buttons in **Settings → AR Ball Color Style** and the **Quick Dock Ball Style** panel now fill their entire rounded rectangle with each theme's solid color (replacing the small dot swatch).
+            - Crisp **White** label text across all colored tiles, and **Black** label text on the **White** tile for maximum legibility, with a bold selection border and checkmark.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`
