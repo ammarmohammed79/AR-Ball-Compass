@@ -226,23 +226,41 @@ fun MiniPolarRadar(
     zoomRatio: Float = 1f,
     courseLockTrueAzimuthDeg: Float? = null,
     nightRed: Boolean,
+    radarSize: androidx.compose.ui.unit.Dp = 62.dp,
+    darkMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (nightRed) NightRedPill else LightSurfacePill
-    val border = if (nightRed) NightRedBorder else LightBorderSubtle
-    val ringColor = if (nightRed) Color(0x55EF4444) else Color(0x330F172A)
-    val coneColor = if (nightRed) Color(0x30EF4444) else Color(0x280284C7)
+    val bg = when {
+        nightRed -> NightRedPill
+        darkMode -> Color(0xFF1E293B)
+        else -> LightSurfacePill
+    }
+    val border = when {
+        nightRed -> NightRedBorder
+        darkMode -> Color(0x33FFFFFF)
+        else -> LightBorderSubtle
+    }
+    val ringColor = when {
+        nightRed -> Color(0x55EF4444)
+        darkMode -> Color(0x4D94A3B8)
+        else -> Color(0x330F172A)
+    }
+    val coneColor = when {
+        nightRed -> Color(0x30EF4444)
+        darkMode -> Color(0x3838BDF8)
+        else -> Color(0x280B57D0)
+    }
 
     Box(
         modifier = modifier
-            .size(82.dp)
+            .size(radarSize)
             .shadow(4.dp, CircleShape)
             .clip(CircleShape)
             .background(bg)
-            .border(1.2.dp, border, CircleShape),
+            .border(1.dp, border, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(78.dp)) {
+        Canvas(modifier = Modifier.size((radarSize - 4.dp).coerceAtLeast(36.dp))) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             val maxR = size.minDimension * 0.43f

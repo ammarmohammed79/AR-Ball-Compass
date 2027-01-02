@@ -547,106 +547,32 @@ fun SettingsSheet(
             HorizontalDivider(color = dividerColor)
             }
 
-            // #8–#14 Optional Expressive Design Principles Section
+            // Quick Dock Design Style Selector (10 Styles: D1–D10) — visible in All, Design, and Quick Dock tabs
+            if (matchesSection("design", "quick dock style d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 split island frosted glass bento dark tactical frameless elevated tray تصميم شريط ادوات") ||
+                (settingsSearchQuery.isBlank() && activeSectionFilter == "dock")
+            ) {
+                QuickDockDesignStyleSection(
+                    settings = settings,
+                    appLang = appLang,
+                    accent = accent,
+                    ink = ink,
+                    surfaceContainer = surfaceContainer,
+                    dividerColor = dividerColor,
+                    onSettingsChanged = onSettingsChanged
+                )
+            }
+
+            // Optional Expressive Design Principles Section
             if (matchesSection("design", "design expressive material 3 concentric corners spring motion tabular numbers tnum scrim progressive disclosure calm edge thumb haptic تصميم زوايا حركة ارقام تباين سماء هادئة ابهام لمس اهتزاز")) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingsSectionHeader(
-                        AppStrings.pick(appLang, "EXPRESSIVE DESIGN OPTIONS (#8–#14)", "خيارات التصميم الإضافية (#8–#14)"),
-                        accent
-                    )
-                    TextButton(
-                        onClick = {
-                            m3.performTapHaptic(hostView)
-                            onSettingsChanged(
-                                settings.copy(
-                                    concentricCornersEnabled = true,
-                                    expressiveSpringMotion = true,
-                                    tabularNumbersEnabled = true,
-                                    adaptiveEdgeScrim = true,
-                                    progressiveDisclosureMode = false,
-                                    edgeToEdgeThumbZone = true,
-                                    microHapticsEnabled = true
-                                )
-                            )
-                        }
-                    ) {
-                        Text(
-                            AppStrings.pick(appLang, "Reset", "افتراضي"),
-                            color = accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#8 Concentric Corners", "#8 تطابق انحناء الزوايا"),
-                    subtitle = AppStrings.pick(appLang, "Matches inner corner radii mathematically to outer containers (outer - padding)", "مطابقة هندسية بين انحناء البطاقات الخارجية والعناصر الداخلية"),
-                    checked = settings.concentricCornersEnabled,
+                ExpressiveDesignOptionsSection(
+                    settings = settings,
+                    appLang = appLang,
+                    accent = accent,
                     ink = ink,
                     inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(concentricCornersEnabled = it)) }
+                    dividerColor = dividerColor,
+                    onSettingsChanged = onSettingsChanged
                 )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#9 Expressive Spring Motion", "#9 الحركة الزنبركية التعبيرية"),
-                    subtitle = AppStrings.pick(appLang, "Bouncy spring shape-morphing (Pill ↔ Squircle) on active buttons & tabs", "حركة نابضية سلسة عند تحوّل الأزرار من دائرة إلى Squircle"),
-                    checked = settings.expressiveSpringMotion,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(expressiveSpringMotion = it)) }
-                )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#10 Tabular Figures (tnum)", "#10 ثبات عرض الأرقام المتحركة"),
-                    subtitle = AppStrings.pick(appLang, "Fixed-width numerals so live heading, pitch, altitude & hPa never jitter", "تثبيت عرض كل رقم لمنع اهتزاز قراءات البوصلة والارتفاع أثناء الحركة"),
-                    checked = settings.tabularNumbersEnabled,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(tabularNumbersEnabled = it)) }
-                )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#11 Subtle Outdoor Edge Scrim", "#11 تدرّج التباين أمام السماء الساطعة"),
-                    subtitle = AppStrings.pick(appLang, "Ultra-soft top sky gradient behind backgroundless telemetry for sunlight legibility", "تدرّج علوي شفاف جداً يضمن وضوح النصوص بدون خلفية أمام السماء المضيئة"),
-                    checked = settings.adaptiveEdgeScrim,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(adaptiveEdgeScrim = it)) }
-                )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#12 Progressive Disclosure (Calm HUD)", "#12 الواجهة الهادئة التدريجية"),
-                    subtitle = AppStrings.pick(appLang, "Hides idle top-right badges (0 km/h, 1.0x, idle calibrate) until needed", "إخفاء الشارات الثانوية غير النشطة تلقائياً ليبقى الأفق أكثر صفاءً"),
-                    checked = settings.progressiveDisclosureMode,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(progressiveDisclosureMode = it)) }
-                )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#13 Edge-to-Edge & Thumb-Zone", "#13 بيئة الإبهام والشاشة الكاملة"),
-                    subtitle = AppStrings.pick(appLang, "Ergonomic 52dp lower thumb-zone primary controls for one-handed use", "أزرار سفلية مريحة بارتفاع 52dp للاستخدام السهل بيد واحدة"),
-                    checked = settings.edgeToEdgeThumbZone,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(edgeToEdgeThumbZone = it)) }
-                )
-
-                SettingsToggleRow(
-                    title = AppStrings.pick(appLang, "#14 Choreographed Micro-Haptics", "#14 تناغم اللمس الاهتزازي"),
-                    subtitle = AppStrings.pick(appLang, "Crisp differentiated tactile clicks on dock buttons, toggles & FABs", "نقرات لمسية لطيفة ومميّزة مع كل تفاعل في الأزرار والقوائم"),
-                    checked = settings.microHapticsEnabled,
-                    ink = ink,
-                    inkSub = inkSub,
-                    onCheckedChange = { onSettingsChanged(settings.copy(microHapticsEnabled = it)) }
-                )
-
-                HorizontalDivider(color = dividerColor)
             }
 
             // SECTION 1: North Reference & SECTION 2: Horizon Cities & Peaks
@@ -2617,4 +2543,202 @@ private fun SegmentedOptionRow(
             }
         }
     }
+}
+
+@Composable
+private fun QuickDockDesignStyleSection(
+    settings: CompassSettings,
+    appLang: AppLanguage,
+    accent: Color,
+    ink: Color,
+    surfaceContainer: Color,
+    dividerColor: Color,
+    onSettingsChanged: (CompassSettings) -> Unit
+) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val hostView = LocalView.current
+    Column(verticalArrangement = Arrangement.spacedBy(M3Grid.Space8)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsSectionHeader(
+                AppStrings.pick(appLang, "QUICK DOCK DESIGN STYLE", "تصميم شريط الأدوات السريع"),
+                accent
+            )
+            Text(
+                text = "${settings.dockStyle.code} • ${if (appLang == AppLanguage.ARABIC) settings.dockStyle.arabicName else settings.dockStyle.displayName}",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        com.arballcompass.model.DockStyle.entries.chunked(2).forEach { rowStyles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8)
+            ) {
+                rowStyles.forEach { style ->
+                    val selected = settings.dockStyle == style
+                    val tileRadius = rememberExpressiveMorphRadius(
+                        active = selected,
+                        inactiveDp = 20.dp,
+                        activeDp = if (m3.concentricCorners) 14.dp else 12.dp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(tileRadius))
+                            .background(if (selected) accent else surfaceContainer)
+                            .clickable {
+                                m3.performTapHaptic(hostView)
+                                onSettingsChanged(settings.copy(dockStyle = style))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) Color.White.copy(alpha = 0.22f) else accent.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = style.code,
+                                color = if (selected) Color.White else accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Text(
+                            text = if (appLang == AppLanguage.ARABIC) style.arabicName else style.displayName,
+                            color = if (selected) Color.White else ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (rowStyles.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = dividerColor)
+}
+
+@Composable
+private fun ExpressiveDesignOptionsSection(
+    settings: CompassSettings,
+    appLang: AppLanguage,
+    accent: Color,
+    ink: Color,
+    inkSub: Color,
+    dividerColor: Color,
+    onSettingsChanged: (CompassSettings) -> Unit
+) {
+    val m3 = LocalM3ExpressiveConfig.current
+    val hostView = LocalView.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsSectionHeader(
+            AppStrings.pick(appLang, "EXPRESSIVE DESIGN OPTIONS", "خيارات التصميم التعبيري"),
+            accent
+        )
+        TextButton(
+            onClick = {
+                m3.performTapHaptic(hostView)
+                onSettingsChanged(
+                    settings.copy(
+                        concentricCornersEnabled = true,
+                        expressiveSpringMotion = true,
+                        tabularNumbersEnabled = true,
+                        adaptiveEdgeScrim = true,
+                        progressiveDisclosureMode = false,
+                        edgeToEdgeThumbZone = true,
+                        microHapticsEnabled = true
+                    )
+                )
+            }
+        ) {
+            Text(
+                AppStrings.pick(appLang, "Reset", "افتراضي"),
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Concentric Corners", "تطابق انحناء الزوايا"),
+        subtitle = AppStrings.pick(appLang, "Matches inner corner radii mathematically to outer containers (outer - padding)", "مطابقة هندسية بين انحناء البطاقات الخارجية والعناصر الداخلية"),
+        checked = settings.concentricCornersEnabled,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(concentricCornersEnabled = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Expressive Spring Motion", "الحركة الزنبركية التعبيرية"),
+        subtitle = AppStrings.pick(appLang, "Bouncy spring shape-morphing (Pill ↔ Squircle) on active buttons & tabs", "حركة نابضية سلسة عند تحوّل الأزرار من دائرة إلى Squircle"),
+        checked = settings.expressiveSpringMotion,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(expressiveSpringMotion = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Tabular Figures (tnum)", "ثبات عرض الأرقام المتحركة"),
+        subtitle = AppStrings.pick(appLang, "Fixed-width numerals so live heading, pitch, altitude & hPa never jitter", "تثبيت عرض كل رقم لمنع اهتزاز قراءات البوصلة والارتفاع أثناء الحركة"),
+        checked = settings.tabularNumbersEnabled,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(tabularNumbersEnabled = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Subtle Outdoor Edge Scrim", "تدرّج التباين أمام السماء الساطعة"),
+        subtitle = AppStrings.pick(appLang, "Ultra-soft top sky gradient behind backgroundless telemetry for sunlight legibility", "تدرّج علوي شفاف جداً يضمن وضوح النصوص بدون خلفية أمام السماء المضيئة"),
+        checked = settings.adaptiveEdgeScrim,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(adaptiveEdgeScrim = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Progressive Disclosure (Calm HUD)", "الواجهة الهادئة التدريجية"),
+        subtitle = AppStrings.pick(appLang, "Hides idle top-right badges (0 km/h, 1.0x, idle calibrate) until needed", "إخفاء الشارات الثانوية غير النشطة تلقائياً ليبقى الأفق أكثر صفاءً"),
+        checked = settings.progressiveDisclosureMode,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(progressiveDisclosureMode = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Edge-to-Edge & Thumb-Zone", "بيئة الإبهام والشاشة الكاملة"),
+        subtitle = AppStrings.pick(appLang, "Ergonomic 52dp lower thumb-zone primary controls for one-handed use", "أزرار سفلية مريحة بارتفاع 52dp للاستخدام السهل بيد واحدة"),
+        checked = settings.edgeToEdgeThumbZone,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(edgeToEdgeThumbZone = it)) }
+    )
+
+    SettingsToggleRow(
+        title = AppStrings.pick(appLang, "Choreographed Micro-Haptics", "تناغم اللمس الاهتزازي"),
+        subtitle = AppStrings.pick(appLang, "Crisp differentiated tactile clicks on dock buttons, toggles & FABs", "نقرات لمسية لطيفة ومميّزة مع كل تفاعل في الأزرار والقوائم"),
+        checked = settings.microHapticsEnabled,
+        ink = ink,
+        inkSub = inkSub,
+        onCheckedChange = { onSettingsChanged(settings.copy(microHapticsEnabled = it)) }
+    )
+
+    HorizontalDivider(color = dividerColor)
 }

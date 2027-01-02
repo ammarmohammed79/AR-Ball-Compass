@@ -114,6 +114,7 @@ object CompassBackupSerializer {
         fieldBool(sb, "progressiveDisclosureMode", settings.progressiveDisclosureMode, true)
         fieldBool(sb, "edgeToEdgeThumbZone", settings.edgeToEdgeThumbZone, true)
         fieldBool(sb, "microHapticsEnabled", settings.microHapticsEnabled, true)
+        field(sb, "dockStyle", settings.dockStyle.name, true)
         fieldStringArray(sb, "enabledQuickTools", settings.enabledQuickTools.map { it.name }, true)
         fieldStringArray(sb, "pinnedQuickTools", settings.pinnedQuickTools.map { it.name }, true)
 
@@ -374,7 +375,8 @@ object CompassBackupSerializer {
             adaptiveEdgeScrim = bool("adaptiveEdgeScrim", fallback.adaptiveEdgeScrim),
             progressiveDisclosureMode = bool("progressiveDisclosureMode", fallback.progressiveDisclosureMode),
             edgeToEdgeThumbZone = bool("edgeToEdgeThumbZone", fallback.edgeToEdgeThumbZone),
-            microHapticsEnabled = bool("microHapticsEnabled", fallback.microHapticsEnabled)
+            microHapticsEnabled = bool("microHapticsEnabled", fallback.microHapticsEnabled),
+            dockStyle = enumVal("dockStyle", fallback.dockStyle, com.arballcompass.model.DockStyle::valueOf)
         )
 
         RestoreSummary(

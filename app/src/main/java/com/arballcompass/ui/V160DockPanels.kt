@@ -186,8 +186,10 @@ fun QuickDockMoreSheet(
     items: List<QuickDockItemSpec>,
     pinnedTools: Set<QuickTool>,
     compactDockWithMore: Boolean,
+    dockStyle: com.arballcompass.model.DockStyle = com.arballcompass.model.DockStyle.SPLIT_ISLAND,
     nightRed: Boolean,
     appLang: AppLanguage,
+    onSelectDockStyle: (com.arballcompass.model.DockStyle) -> Unit = {},
     onTogglePin: (QuickTool) -> Unit,
     onToggleCompactMode: () -> Unit,
     onDismiss: () -> Unit
@@ -282,6 +284,46 @@ fun QuickDockMoreSheet(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+
+            // Live 1-tap Dock Style Switcher (D1–D10)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = AppStrings.pick(appLang, "Dock Style (${dockStyle.code} • ${dockStyle.displayName})", "تصميم الشريط (${dockStyle.code} • ${dockStyle.arabicName})"),
+                    color = inkSub,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.arballcompass.model.DockStyle.entries.forEach { style ->
+                        val selected = style == dockStyle
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(if (selected) 10.dp else 18.dp))
+                                .background(if (selected) accent else cardSoft)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accent else border,
+                                    shape = RoundedCornerShape(if (selected) 10.dp else 18.dp)
+                                )
+                                .clickable { onSelectDockStyle(style) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${style.code} ${if (appLang == AppLanguage.ARABIC) style.arabicName else style.displayName}",
+                                color = if (selected) Color.White else ink,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

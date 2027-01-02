@@ -317,6 +317,23 @@ data class FieldLogEntry(
     val pressureHpa: Float? = null
 )
 
+enum class DockStyle(
+    val code: String,
+    val displayName: String,
+    val arabicName: String
+) {
+    SPLIT_ISLAND("D1", "Split Island", "جزيرة منفصلة"),
+    FROSTED_GLASS("D2", "Frosted Glass", "زجاجي شفاف"),
+    TWO_TONE_SPLIT("D3", "Two-Tone Split", "ثنائي الدرجة"),
+    EXPANDABLE_PILLS("D4", "Expandable Pills", "كبسولات متمددة"),
+    POP_OUT_RADAR("D5", "Pop-Out Radar", "رادار بارز"),
+    BENTO_DUAL_ROW("D6", "Dual-Row Bento", "شبكة صفّين"),
+    OBSIDIAN_TACTICAL("D7", "Dark Tactical", "داكن ميداني"),
+    FRAMELESS_CHIPS("D8", "Frameless Chips", "بلا إطار خارجي"),
+    ELEVATED_DECK("D9", "Elevated Deck", "بلاطات بارزة"),
+    EXPANDABLE_TRAY("D10", "Expandable Tray", "صينية منسدلة")
+}
+
 data class CompassSettings(
     val northMode: NorthMode = NorthMode.TRUE_NORTH,
     val uiVisualMode: UiVisualMode = UiVisualMode.LIGHT_WHITE,
@@ -386,12 +403,14 @@ data class CompassSettings(
     val horizonLabelScale: HorizonLabelScale = HorizonLabelScale.MEDIUM,
     val showCelestialEquator: Boolean = false,
     val showHorizonDistance: Boolean = true,
-    // v2.1.0 Optional Expressive Design Principles (#8–#14)
+    // v2.1.0 Optional Expressive Design Principles
     val concentricCornersEnabled: Boolean = true,
     val expressiveSpringMotion: Boolean = true,
     val tabularNumbersEnabled: Boolean = true,
     val adaptiveEdgeScrim: Boolean = true,
     val progressiveDisclosureMode: Boolean = false,
     val edgeToEdgeThumbZone: Boolean = true,
-    val microHapticsEnabled: Boolean = true
+    val microHapticsEnabled: Boolean = true,
+    // v2.2.0 Selectable Quick Dock Design Styles (D1–D10)
+    val dockStyle: DockStyle = DockStyle.SPLIT_ISLAND
 )

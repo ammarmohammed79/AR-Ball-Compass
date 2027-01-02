@@ -154,7 +154,12 @@ class SettingsRepository(context: Context) {
             adaptiveEdgeScrim = prefs.getBoolean(KEY_ADAPTIVE_EDGE_SCRIM, true),
             progressiveDisclosureMode = prefs.getBoolean(KEY_PROGRESSIVE_DISCLOSURE, false),
             edgeToEdgeThumbZone = prefs.getBoolean(KEY_EDGE_TO_EDGE_THUMB, true),
-            microHapticsEnabled = prefs.getBoolean(KEY_MICRO_HAPTICS, true)
+            microHapticsEnabled = prefs.getBoolean(KEY_MICRO_HAPTICS, true),
+            dockStyle = runCatching {
+                com.arballcompass.model.DockStyle.valueOf(
+                    prefs.getString(KEY_DOCK_STYLE, com.arballcompass.model.DockStyle.SPLIT_ISLAND.name)!!
+                )
+            }.getOrDefault(com.arballcompass.model.DockStyle.SPLIT_ISLAND)
         )
     }
 
@@ -235,6 +240,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_PROGRESSIVE_DISCLOSURE, settings.progressiveDisclosureMode)
             .putBoolean(KEY_EDGE_TO_EDGE_THUMB, settings.edgeToEdgeThumbZone)
             .putBoolean(KEY_MICRO_HAPTICS, settings.microHapticsEnabled)
+            .putString(KEY_DOCK_STYLE, settings.dockStyle.name)
             .apply()
     }
 
@@ -697,5 +703,6 @@ class SettingsRepository(context: Context) {
         const val KEY_PROGRESSIVE_DISCLOSURE = "m3_progressive_disclosure"
         const val KEY_EDGE_TO_EDGE_THUMB = "m3_edge_to_edge_thumb"
         const val KEY_MICRO_HAPTICS = "m3_micro_haptics"
+        const val KEY_DOCK_STYLE = "quick_dock_style"
     }
 }

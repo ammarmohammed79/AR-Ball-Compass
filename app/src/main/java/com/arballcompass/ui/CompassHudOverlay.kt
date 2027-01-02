@@ -1189,84 +1189,32 @@ fun CompassHudOverlay(
             val anyHiddenToolActive = settings.compactDockWithMore &&
                 allDockSpecs.any { it.tool !in settings.pinnedQuickTools && it.active }
 
-            // #1–#7 Material 3 Expressive Floating Toolbar Dock (Solid Surface Hierarchy + 8pt Grid + Concentric Corners)
-            val dockOuterRadius = if (m3.concentricCorners) M3Grid.SheetCorner28 else 20.dp
-            val dockBg = when {
-                nightRed -> NightRedPill
-                highContrast -> Color.White
-                else -> LightSurfacePill
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(elevation = 6.dp, shape = RoundedCornerShape(dockOuterRadius))
-                    .clip(RoundedCornerShape(dockOuterRadius))
-                    .background(dockBg)
-                    .let {
-                        if (highContrast || nightRed) {
-                            it.border(
-                                width = if (highContrast) 1.5.dp else 1.dp,
-                                color = if (nightRed) NightRedBorder else InkPrimary,
-                                shape = RoundedCornerShape(dockOuterRadius)
-                            )
-                        } else it
-                    }
-                    .padding(M3Grid.Space8),
-                horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (settings.showMiniRadar) {
-                    MiniPolarRadar(
-                        cameraTrueAzimuthDeg = uiState.trueAzimuthDeg,
-                        markers = visibleMarkers,
-                        horizonRangeKm = settings.horizonRangeKm,
-                        zoomRatio = zoomRatio,
-                        courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
-                        nightRed = nightRed
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(M3Grid.Space8),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    barSpecs.forEach { spec ->
-                        QuickRoundToolButton(
-                            icon = spec.icon,
-                            contentDescription = spec.label,
-                            label = spec.label,
-                            active = spec.active,
-                            activeColor = spec.activeColor,
-                            nightRed = nightRed,
-                            highContrast = highContrast,
-                            onClick = spec.onClick
-                        )
-                    }
-
-                    // Smart "More" Drawer Button
-                    QuickRoundToolButton(
-                        icon = Icons.Rounded.GridView,
-                        contentDescription = "More Tools",
-                        label = AppStrings.pick(appLang, "More", "المزيد"),
-                        active = dockV160.showMoreSheet || anyHiddenToolActive,
-                        activeColor = if (nightRed) NightRedInk else accent,
-                        nightRed = nightRed,
-                        highContrast = highContrast,
-                        onClick = { dockV160.onToggleMoreSheet(true) }
-                    )
-                }
-            }
+            // Material 3 Expressive Quick Dock (10 selectable styles D1–D10, no black borders on High Contrast)
+            QuickDockStyledBar(
+                uiState = uiState,
+                settings = settings,
+                visibleMarkers = visibleMarkers,
+                zoomRatio = zoomRatio,
+                courseLockTrueAzimuthDeg = courseLockTrueAzimuthDeg,
+                barSpecs = barSpecs,
+                showMoreActive = dockV160.showMoreSheet || anyHiddenToolActive,
+                nightRed = nightRed,
+                highContrast = highContrast,
+                appLang = appLang,
+                onOpenMore = { dockV160.onToggleMoreSheet(true) }
+            )
 
             if (dockV160.showMoreSheet) {
                 QuickDockMoreSheet(
                     items = allDockSpecs,
                     pinnedTools = settings.pinnedQuickTools,
                     compactDockWithMore = settings.compactDockWithMore,
+                    dockStyle = settings.dockStyle,
                     nightRed = nightRed,
                     appLang = appLang,
+                    onSelectDockStyle = { chosen ->
+                        dockV160.onSettingsChanged(settings.copy(dockStyle = chosen))
+                    },
                     onTogglePin = dockV160.onTogglePinTool,
                     onToggleCompactMode = dockV160.onToggleCompactDock,
                     onDismiss = { dockV160.onToggleMoreSheet(false) }
@@ -1828,80 +1776,6 @@ private fun CenterArReticle(
                 fontWeight = if (highContrast) FontWeight.ExtraBold else FontWeight.Bold,
                 shadow = textShadow
             )
-        )
-    }
-}
-
-@Composable
-private fun QuickRoundToolButton(
-    icon: ImageVector,
-    contentDescription: String,
-    label: String,
-    active: Boolean,
-    activeColor: Color,
-    nightRed: Boolean,
-    highContrast: Boolean = false,
-    onClick: () -> Unit
-) {
-    val m3 = LocalM3ExpressiveConfig.current
-    val view = LocalView.current
-
-    // #7 Material 3 Expressive Shape Morphing + #8 Concentric Corners + #9 Spring Motion:
-    // Inactive = full pill (24.dp), Active = expressive squircle (concentric 14.dp)
-    val activeRadius = m3.innerRadius(outer = M3Grid.SheetCorner28, padding = 14.dp, minInner = 14.dp)
-    val cornerRadius = rememberExpressiveMorphRadius(
-        active = active,
-        inactiveDp = 24.dp,
-        activeDp = activeRadius
-    )
-    val shape = RoundedCornerShape(cornerRadius)
-
-    // #1 Solid Colour System & #4 Surface Hierarchy (Solid fill when active, calm tonal container when inactive)
-    val bg = when {
-        nightRed && active -> MaterialTheme.colorScheme.primary
-        nightRed -> NightRedContainer
-        highContrast && active -> Color(0xFF0F172A)
-        highContrast -> Color.White
-        active -> activeColor
-        else -> LightSurfaceSoft
-    }
-    val tint = when {
-        nightRed && active -> MaterialTheme.colorScheme.onPrimary
-        nightRed -> NightRedInk
-        active -> Color.White
-        highContrast -> Color.Black
-        else -> InkPrimary
-    }
-
-    Column(
-        modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .let {
-                if (highContrast) {
-                    it.border(1.6.dp, if (active) Color.White else InkPrimary, shape)
-                } else it
-            }
-            .clickable {
-                m3.performTapHaptic(view)
-                onClick()
-            }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(M3Grid.IconGlyph20)
-        )
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 9.5.sp,
-            fontWeight = if (active || highContrast) FontWeight.ExtraBold else FontWeight.Bold,
-            maxLines = 1
         )
     }
 }

@@ -599,6 +599,28 @@ object AppLocalization {
             "ms" to "Reka Bentuk", "vi" to "Thiết kế", "th" to "การออกแบบ", "nl" to "Ontwerp",
             "pl" to "Wygląd", "uk" to "Дизайн", "el" to "Σχεδίαση", "sv" to "Design",
             "ro" to "Design", "cs" to "Design", "sw" to "Muundo"
+        ),
+        "QUICK DOCK DESIGN STYLE" to mapOf(
+            "ckb" to "دیزاینی شریتی خێرا", "tr" to "HIZLI ÇUBUK TASARIMI", "fa" to "طراحی نوار ابزار سریع",
+            "fr" to "STYLE DE LA BARRE RAPIDE", "es" to "ESTILO DE BARRA RÁPIDA", "de" to "SCHNELLLEISTEN-STIL",
+            "it" to "STILE BARRA RAPIDA", "pt" to "ESTILO DA BARRA RÁPIDA", "ru" to "СТИЛЬ ПАНЕЛИ ИНСТРУМЕНТОВ",
+            "zh" to "快捷工具栏样式", "zh-TW" to "快捷工具列樣式", "ja" to "クイックドックのスタイル", "ko" to "빠른 도구 모음 스타일",
+            "hi" to "क्विक डॉक डिज़ाइन शैली", "ur" to "کوئک ڈاک ڈیزائن اسٹائل", "bn" to "কুইক ডক ডিজাইন স্টাইল",
+            "id" to "GAYA DESAIN DOCK CEPAT", "ms" to "GAYA REKA BENTUK DOCK PANTAS", "vi" to "KIỂU THANH CÔNG CỤ NHANH",
+            "th" to "รูปแบบแถบเครื่องมือด่วน", "nl" to "SNELBALKSTIJL", "pl" to "STYL PASKA NARZĘDZI",
+            "uk" to "СТИЛЬ ШВИДКОЇ ПАНЕЛІ", "el" to "ΣΤΥΛ ΓΡΗΓΟΡΗΣ ΓΡΑΜΜΗΣ", "sv" to "STIL FÖR SNABBFÄLT",
+            "ro" to "STIL BARĂ RAPIDĂ", "cs" to "STYL RYCHLÉ LIŠTY", "sw" to "MTINDO WA UPAU WA HARAKA"
+        ),
+        "EXPRESSIVE DESIGN OPTIONS" to mapOf(
+            "ckb" to "بژاردەکانی دیزاین", "tr" to "TASARIM SEÇENEKLERİ", "fa" to "گزینه‌های طراحی",
+            "fr" to "OPTIONS DE DESIGN EXPRESSIF", "es" to "OPCIONES DE DISEÑO EXPRESIVO", "de" to "EXPRESSIVE DESIGN-OPTIONEN",
+            "it" to "OPZIONI DESIGN ESPRESSIVO", "pt" to "OPÇÕES DE DESIGN EXPRESSIVO", "ru" to "ПАРАМЕТРЫ ДИЗАЙНА",
+            "zh" to "表现力设计选项", "zh-TW" to "表現力設計選項", "ja" to "エクスプレッシブデザイン設定", "ko" to "익스프레시브 디자인 옵션",
+            "hi" to "एक्सप्रेसिव डिज़ाइन विकल्प", "ur" to "ڈیزائن کے اختیارات", "bn" to "ডিজাইন অপশন",
+            "id" to "OPSI DESAIN EKSPRESIF", "ms" to "PILIHAN REKA BENTUK EKSPRESIF", "vi" to "TÙY CHỌN THIẾT KẾ",
+            "th" to "ตัวเลือกการออกแบบ", "nl" to "ONTWERPOPTIES", "pl" to "OPCJE WYGLĄDU",
+            "uk" to "ПАРАМЕТРИ ДИЗАЙНУ", "el" to "ΕΠΙΛΟΓΕΣ ΣΧΕΔΙΑΣΗΣ", "sv" to "DESIGNALTERNATIV",
+            "ro" to "OPȚIUNI DE DESIGN", "cs" to "MOŽNOSTI DESIGNU", "sw" to "CHAGUO ZA MUUNDO"
         )
     )
 

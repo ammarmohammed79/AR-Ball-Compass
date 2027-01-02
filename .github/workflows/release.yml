@@ -105,15 +105,16 @@ jobs:
 
           Augmented Reality 3D Spherical Compass for Android.
 
-          ### Highlights in v2.1.0 — Material 3 Expressive Design System
-          - **Core 7 Design Principles Applied App-Wide**:
-            - **Solid Colour System & 4-Level Surface Hierarchy**: Cohesive tonal surfaces (\`Surface\`, \`SurfaceContainerLow\`, \`SurfaceContainer\`, \`SurfaceContainerHigh\`) in both Light/White and Night-Vision Red, replacing repetitive card borders.
-            - **8-Point Grid & Generous Negative Space**: Strict \`8dp / 16dp / 24dp\` spacing rhythm with clean breathing room around the AR viewport and Settings groups.
-            - **Typographic Hierarchy**: Expressive \`42sp Black\` compass heading display while preserving backgroundless uniform \`12sp\` top-left telemetry, paired with \`22sp ExtraBold\` sheet headers.
-            - **Material 3 Expressive Controls & Component Consistency**: Floating Expressive Toolbar Dock with **Pill ↔ Squircle** shape-morphing buttons, solid \`Primary\` Expressive Settings FAB, solid tonal Quick-Jump tabs, and grouped Settings cards.
-          - **7 Optional Expressive Principles (#8–#14)** configurable under **Settings → Design**:
-            - \`#8 Concentric Corners\`, \`#9 Expressive Spring Motion\`, \`#10 Tabular Figures (tnum)\`, \`#11 Subtle Outdoor Edge Scrim\`, \`#12 Progressive Disclosure (Calm HUD)\`, \`#13 Edge-to-Edge & Thumb-Zone\`, and \`#14 Choreographed Micro-Haptics\`.
-            - All 7 options are persisted locally and included in Full JSON Backup & Restore.
+          ### Highlights in v2.2.0 — 10 Quick Dock Styles & UI Polish
+          - **10 Selectable Quick Dock Design Styles (\`D1\`–\`D10\`)**:
+            - Switch effortlessly between **D1 Split Island** (default), **D2 Frosted Glass**, **D3 Two-Tone Split**, **D4 Expandable Pills**, **D5 Pop-Out Radar**, **D6 Dual-Row Bento**, **D7 Dark Tactical**, **D8 Frameless Chips**, **D9 Elevated Deck**, and **D10 Expandable Tray**.
+            - Available in **Settings → Design / Quick Dock** and via live 1-tap switcher inside the Quick Dock **More** drawer.
+            - Compact resizable Mini Polar Radar (\`48dp\`–\`64dp\`) and crisp tonal button surfaces fix excess dock height and button contrast.
+            - Persisted locally and included in Full JSON Backup & Restore.
+          - **Cleaner Expressive Design Options**:
+            - Removed \`(#8–#14)\` and \`#8\`–\`#14\` number prefixes from the **Expressive Design Options** header and all 7 optional toggles.
+          - **High Contrast Quick Dock Fix**:
+            - Toggling **Contrast** in the Quick Dock enhances typography, sphere, reticle, and horizon legibility without drawing black frames/borders around all tools in the toolbar.
 
           ### Verification
           - **APK File SHA-256**: \`${FILE_SHA256}\`
